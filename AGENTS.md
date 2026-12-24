@@ -1,4 +1,4 @@
-# BrowserBridge Agent Rules
+# Agent Pilot Rules (formerly BrowserBridge)
 
 ## Single canonical entrypoint & legacy interface ban
 

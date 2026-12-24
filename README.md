@@ -1,4 +1,6 @@
-# Agent Browser Bridge
+# Agent Pilot
+
+> Formerly **Agent Browser Bridge** (`agent-browser-bridge`). AI-native co-pilot automation for dedicated Edge/Chrome CDP tabs and Windows desktop apps.
 
 A small local bridge that lets Codex / Cursor / Antigravity agents connect to a dedicated Microsoft Edge or Google Chrome debug window.
 
