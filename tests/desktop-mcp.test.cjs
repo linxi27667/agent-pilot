@@ -16,7 +16,7 @@ test('MCP dispatcher handles initialize, tools/list, and unknown tool safely', a
     params: { protocolVersion: '2025-03-26', clientInfo: { name: 'test', version: '1.0' } },
   });
   assert.equal(initRes.result.protocolVersion, '2025-03-26');
-  assert.equal(initRes.result.serverInfo.name, 'agent-browser-bridge-desktop');
+  assert.equal(initRes.result.serverInfo.name, 'agent-pilot-desktop');
 
   const notifRes = await dispatcher.handleMessage({ jsonrpc: '2.0', method: 'notifications/initialized' });
   assert.equal(notifRes, null);
@@ -131,7 +131,7 @@ test('MCP stdio CLI responds cleanly over stdin/stdout without stray logs', asyn
   assert.equal(stderr.trim(), '');
   const lines = stdout.trim().split(/\r?\n/).map(line => JSON.parse(line));
   assert.equal(lines.length, 2);
-  assert.equal(lines[0].result.serverInfo.name, 'agent-browser-bridge-desktop');
+  assert.equal(lines[0].result.serverInfo.name, 'agent-pilot-desktop');
   assert.ok(lines[1].result.tools.some(t => t.name === 'desktop_doctor'));
 });
 
