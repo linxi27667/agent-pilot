@@ -359,3 +359,58 @@ test('cursor-overlay policy validates args and allows cooperative enable/disable
   assert.equal(enabled.command, 'cursor-overlay');
   assert.deepEqual(enabled.args, ['cursor-overlay', 'enable', '--label=Testing', '--accent=#0EA5E9']);
 });
+
+test('screenshot smart options validate format, maxEdge, and diffAgainst', async () => {
+  const desktop = client({ readOnly: true });
+  await assert.rejects(desktop.adScreenshot('fixture.exe', undefined, { format: 'bmp' }), isCode('INVALID_ARGS'));
+  await assert.rejects(desktop.adScreenshot('fixture.exe', undefined, { maxEdge: 16 }), isCode('INVALID_ARGS'));
+  await assert.rejects(desktop.adScreenshot('fixture.exe', undefined, { maxEdge: 99999 }), isCode('INVALID_ARGS'));
+  await assert.rejects(desktop.adScreenshot('fixture.exe', undefined, { diffAgainst: 'relative.png' }), isCode('INVALID_ARGS'));
+
+  const absPrev = path.join(__dirname, 'prev-frame.png');
+  const ok = await desktop.adScreenshot('fixture.exe', undefined, {
+    format: 'jpg',
+    maxEdge: 1280,
+    noMaskPasswords: true,
+    diffAgainst: absPrev,
+  });
+  assert.equal(ok.command, 'screenshot');
+  assert.ok(ok.args.includes('--format=jpg'));
+  assert.ok(ok.args.includes('--max-edge=1280'));
+  assert.ok(ok.args.includes('--no-mask-passwords'));
+  assert.ok(ok.args.includes(`--diff-against=${absPrev}`));
+
+  const writer = client({ readOnly: false });
+  const annotatedOut = path.join(__dirname, 'annotated-out.png');
+  const annotated = await writer.adScreenshot('fixture.exe', annotatedOut, { annotate: true });
+  assert.ok(annotated.args.includes('--annotate'));
+});
+
+test('background-post mouse click and wheel run in cooperative mode without --headed and require windowId', async () => {
+  const coop = client({ readOnly: false, mode: 'cooperative' });
+  await assert.rejects(coop.adMouseClick(20, 30, { backgroundPost: true }), isCode('INVALID_ARGS'));
+  await assert.rejects(coop.adMouseWheel(20, 30, { dy: -3, backgroundPost: true }), isCode('INVALID_ARGS'));
+
+  const bgClick = await coop.adMouseClick(20, 30, {
+    windowId: 'w-123',
+    backgroundPost: true,
+    verifyVisual: true,
+  });
+  assert.equal(bgClick.command, 'mouse-click');
+  assert.ok(!bgClick.args.includes('--headed'));
+  assert.ok(bgClick.args.includes('--window-id=w-123'));
+  assert.ok(bgClick.args.includes('--background-post'));
+  assert.ok(bgClick.args.includes('--verify-visual'));
+
+  const bgWheel = await coop.adMouseWheel(20, 30, {
+    dy: -3,
+    windowId: 'w-123',
+    backgroundPost: true,
+    verifyVisual: true,
+  });
+  assert.equal(bgWheel.command, 'mouse-wheel');
+  assert.ok(!bgWheel.args.includes('--headed'));
+  assert.ok(bgWheel.args.includes('--window-id=w-123'));
+  assert.ok(bgWheel.args.includes('--background-post'));
+  assert.ok(bgWheel.args.includes('--verify-visual'));
+});
