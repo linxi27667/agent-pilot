@@ -167,8 +167,8 @@ test('MCP exposes desktop_snapshot, desktop_query, desktop_act with auto coopera
     });
     const listRes = await roDispatcher.handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
     const toolNames = listRes.result.tools.map(t => t.name);
-    assert.equal(toolNames.length, 14);
-    for (const expected of ['desktop_snapshot', 'desktop_query', 'desktop_act']) {
+    assert.equal(toolNames.length, 18);
+    for (const expected of ['desktop_snapshot', 'desktop_query', 'desktop_act', 'site_list', 'site_run', 'site_fetch', 'site_scaffold']) {
       assert.ok(toolNames.includes(expected), `Expected ${expected} in MCP tools`);
     }
 

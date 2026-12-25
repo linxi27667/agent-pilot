@@ -32,8 +32,18 @@ node cli/agent.cjs --write --mode exclusive desktop click-text --app WXWork.exe 
 node cli/agent.cjs --write --mode exclusive desktop chat-send --stdin
 node cli/agent.cjs --write desktop deliver --stdin
 node cli/agent.cjs --write --mode exclusive desktop batch --stdin
+node cli/agent.cjs site list
+node cli/agent.cjs site run github repo --target linxi27667/agent-pilot
+node cli/agent.cjs site fetch https://example.com
+node cli/agent.cjs --write site scaffold my-site --domain example.com --strategy public
 node cli/agent.cjs run --file .\my-reviewed-workflow.cjs
 ```
+
+### Pluggable Site Adapters & Web Intelligence (`lib/sites`)
+
+Absorbs core patterns from [OpenCLI](https://github.com/jackwener/OpenCLI) (`Apache-2.0`) and [Agent-Reach](https://github.com/Panniantong/Agent-Reach) (`MIT`) with **zero added npm dependencies**: declarative adapters (`web`, `github`, `feed`, `hackernews`, `v2ex`, `docs`, `session-example`), unified JSON envelope & SSRF guards, honest anti-bot stopping (`PLATFORM_BLOCKED`), zero-focus-steal CDP tab fallback, one-command `site scaffold`, and 4 MCP tools (`site_list`, `site_run`, `site_fetch`, `site_scaffold`).
+
+See [docs/site-adapters.md](docs/site-adapters.md) for full CLI/MCP docs, OpenCLI migration steps, and upstream fork retention guidance, and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and license notices.
 
 `node cli/agent.cjs` (`npm run agent -- <command>`) is the **single canonical CLI** for both browser and desktop tasks (with per-subcommand `--help` and natural-language `route "<task>"` recommendations). Legacy `cli/abb.cjs` and `cli/run.cjs` remain only for `GcWebAuto` shared-file compatibility and print a redirect notice when `cli/agent.cjs` is present; legacy PowerShell desktop helpers (`invokeNamedButton`, `focusNamedWindow`, `sendKeysToNamedWindow`, `captureNamedWindow`) throw `LEGACY_INTERFACE_DISABLED` by default outside isolated GUI tests. `npm test` runs without visible desktop fixtures; `npm run test:desktop` explicitly enables the isolated GUI checks and can take focus. `npm run smoke:workflow` checks the combined workflow against isolated fixtures without physical input. Report each result separately; fixture success does not establish correctness in an untested business application. For hosts that isolate shell commands on a hidden desktop, `node cli/mcp.cjs` (`npm run mcp`) also exposes an official MCP server (`--stdio` or loopback-only Bearer-authenticated Streamable `--http`).
 

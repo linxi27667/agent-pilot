@@ -107,6 +107,22 @@ Options: --app <alias|exe>, [--window-id w-...], [--title-includes substr], [--l
   route: `route: choose optimal automation channel
   Structured: node cli/agent.cjs route --url https://... | --app notepad.exe | --file data.csv
   Quick hint: node cli/agent.cjs route "对微信窗口截图并发消息"`,
+  site: `Site adapter & web intelligence subcommands (node cli/agent.cjs [global options] site <subcommand> ...):
+
+  list      List built-in and user site adapters (--site NAME, --sites-dir DIR, --compact)
+  info      Inspect commands and arg schema for one adapter (site info github)
+  check     Validate adapter definitions without executing network calls (site check [site])
+  run       Run a site adapter command (site run github repo --target owner/repo [--sites-dir DIR])
+  fetch     Auto-route any public http(s) URL to the matching adapter (site fetch https://... [--mode auto|direct|browser])
+  scaffold  Generate a new adapter template (requires --write; site scaffold my-site --strategy public|cookie|ui [--domain example.com] [--out-dir DIR] [--with-test])
+
+Examples:
+  node cli/agent.cjs site list
+  node cli/agent.cjs site run hackernews top --limit 5
+  node cli/agent.cjs site run github repo --target linxi27667/agent-pilot
+  node cli/agent.cjs site fetch https://www.v2ex.com/t/1000
+  node cli/agent.cjs --scene chrome site fetch https://example.com --mode browser
+  node cli/agent.cjs --write site scaffold my-blog --domain example.com --strategy public --with-test`,
 };
 
 function isHelpArgList(args) {
@@ -159,6 +175,11 @@ Single canonical CLI — do NOT call legacy PowerShell helpers or spawn per-step
   node cli/agent.cjs --write desktop check|uncheck|toggle|expand|collapse|clear|scroll-to @s1:e4
   node cli/agent.cjs --write --mode exclusive desktop focus @s1:e4
   node cli/agent.cjs --write --mode exclusive desktop resize-window --window-id w-... --width 960 --height 680
+  node cli/agent.cjs site list [--site github] [--compact]
+  node cli/agent.cjs site check [site] [--sites-dir DIR]
+  node cli/agent.cjs site run <site> <command> [--arg VALUE ...] [--args-json JSON | --stdin]
+  node cli/agent.cjs site fetch <https://...> [--mode auto|direct|browser]
+  node cli/agent.cjs --write site scaffold <site> [--command read] [--strategy public|cookie|ui] [--domain HOST] [--out-dir DIR] [--with-test]
   node cli/agent.cjs run --file trusted-workflow.cjs
 
 Browser options: --url <substr>, --open-url <https://...>, --target <id>, --guard <expr>,
@@ -1083,6 +1104,153 @@ async function executeDesktopCommand(options, args) {
   ));
 }
 
+async function executeSiteCommand(options, args) {
+  if (!args.length || args[0] === '--help' || args[0] === '-h' || args[0] === 'help') {
+    if (!args.length) {
+      throw fail('INVALID_ARGS', 'site requires a subcommand (list|info|check|run|fetch|scaffold)');
+    }
+    return { helpText: getSubcommandHelp('site') };
+  }
+  if (isHelpArgList(args)) {
+    return { helpText: getSubcommandHelp('site') };
+  }
+  const sites = require('../lib/sites');
+  const [sub, ...rest] = args;
+
+  const parseSiteFlags = (tokens) => {
+    const flags = {};
+    const pos = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (!tok.startsWith('--')) {
+        pos.push(tok);
+        continue;
+      }
+      const eqIdx = tok.indexOf('=');
+      if (eqIdx !== -1) {
+        flags[tok.slice(2, eqIdx)] = tok.slice(eqIdx + 1);
+        continue;
+      }
+      const key = tok.slice(2);
+      const next = tokens[i + 1];
+      if (next !== undefined && !next.startsWith('--')) {
+        flags[key] = next;
+        i += 1;
+      } else {
+        flags[key] = true;
+      }
+    }
+    return { flags, pos };
+  };
+
+  if (sub === 'list') {
+    const { flags, pos } = parseSiteFlags(rest);
+    if (pos.length) throw fail('INVALID_ARGS', 'site list takes no positional arguments');
+    return sites.listAdapters({
+      site: typeof flags.site === 'string' ? flags.site : undefined,
+      sitesDir: typeof flags['sites-dir'] === 'string' ? flags['sites-dir'] : undefined,
+      includeCommands: !flags.compact,
+    });
+  }
+
+  if (sub === 'info') {
+    const { flags, pos } = parseSiteFlags(rest);
+    if (pos.length !== 1) throw fail('INVALID_ARGS', 'site info requires <site>');
+    const adapter = sites.getAdapter(pos[0], {
+      sitesDir: typeof flags['sites-dir'] === 'string' ? flags['sites-dir'] : undefined,
+    });
+    if (!adapter) throw fail('ADAPTER_NOT_FOUND', `Site adapter "${pos[0]}" not found`);
+    return sites.serializeAdapterSummary(adapter, { includeCommands: true });
+  }
+
+  if (sub === 'check') {
+    const { flags, pos } = parseSiteFlags(rest);
+    if (pos.length > 1) throw fail('INVALID_ARGS', 'site check accepts at most one <site> name');
+    return sites.checkAdapters(pos[0], {
+      sitesDir: typeof flags['sites-dir'] === 'string' ? flags['sites-dir'] : undefined,
+    });
+  }
+
+  if (sub === 'scaffold') {
+    if (options.readOnly) throw fail('READ_ONLY_BLOCKED', 'site scaffold writes adapter files and requires --write');
+    const { flags, pos } = parseSiteFlags(rest);
+    const siteName = pos[0] || (typeof flags.site === 'string' ? flags.site : '');
+    if (!siteName) throw fail('INVALID_ARGS', 'site scaffold requires <site>');
+    return sites.scaffoldAdapter({
+      site: siteName,
+      command: typeof flags.command === 'string' ? flags.command : 'read',
+      strategy: typeof flags.strategy === 'string' ? flags.strategy : 'public',
+      domain: typeof flags.domain === 'string' ? flags.domain : '',
+      description: typeof flags.description === 'string' ? flags.description : '',
+      outDir: typeof flags['out-dir'] === 'string' ? flags['out-dir'] : undefined,
+      withTest: Boolean(flags['with-test']),
+      force: Boolean(flags.force),
+    });
+  }
+
+  if (sub === 'fetch') {
+    const { flags, pos } = parseSiteFlags(rest);
+    const targetUrl = pos[0] || (typeof flags.url === 'string' ? flags.url : '');
+    if (!targetUrl) throw fail('INVALID_ARGS', 'site fetch requires <https://...>');
+    const envelope = await sites.fetchUrl(targetUrl, {
+      mode: typeof flags.mode === 'string' ? flags.mode : 'auto',
+      sitesDir: typeof flags['sites-dir'] === 'string' ? flags['sites-dir'] : undefined,
+      timeoutMs: options.timeoutMs,
+      port: options.port,
+      noActivate: options.noActivate !== false,
+      readOnly: options.readOnly,
+      signal: options.signal,
+    });
+    if (!envelope.ok) {
+      const err = fail(envelope.error?.code || 'SITE_FETCH_FAILED', envelope.error?.message || 'Site fetch failed', envelope.error?.disposition);
+      err.envelope = envelope;
+      throw err;
+    }
+    return envelope;
+  }
+
+  if (sub === 'run') {
+    const { flags, pos } = parseSiteFlags(rest);
+    if (pos.length < 2) throw fail('INVALID_ARGS', 'site run requires <site> <command> [--arg value ...]');
+    const [siteName, cmdName] = pos;
+    let cmdArgs = {};
+    if (flags.stdin) {
+      const raw = await stdinText();
+      try {
+        cmdArgs = JSON.parse(raw);
+      } catch {
+        throw fail('INVALID_ARGS', 'site run --stdin payload must be valid JSON');
+      }
+    } else if (typeof flags['args-json'] === 'string') {
+      try {
+        cmdArgs = JSON.parse(flags['args-json']);
+      } catch {
+        throw fail('INVALID_ARGS', 'site run --args-json must be valid JSON');
+      }
+    }
+    for (const [k, v] of Object.entries(flags)) {
+      if (['stdin', 'args-json', 'sites-dir'].includes(k)) continue;
+      cmdArgs[k] = v;
+    }
+    const envelope = await sites.runAdapterCommand(siteName, cmdName, cmdArgs, {
+      sitesDir: typeof flags['sites-dir'] === 'string' ? flags['sites-dir'] : undefined,
+      timeoutMs: options.timeoutMs,
+      port: options.port,
+      noActivate: options.noActivate !== false,
+      readOnly: options.readOnly,
+      signal: options.signal,
+    });
+    if (!envelope.ok) {
+      const err = fail(envelope.error?.code || 'SITE_RUN_FAILED', envelope.error?.message || 'Site command failed', envelope.error?.disposition);
+      err.envelope = envelope;
+      throw err;
+    }
+    return envelope;
+  }
+
+  throw fail('INVALID_ARGS', `Unknown site subcommand "${sub}" (expected list|info|check|run|fetch|scaffold)`);
+}
+
 async function main(argv, signal) {
   if (!argv.length || ['help', '--help', '-h'].includes(argv[0])) {
     process.stdout.write(HELP);
@@ -1160,6 +1328,12 @@ async function main(argv, signal) {
     }
   } else if (command === 'browser') {
     data = await executeBrowserCommand(options, args, sceneSpec);
+    if (data && typeof data === 'object' && typeof data.helpText === 'string') {
+      process.stdout.write(data.helpText);
+      return;
+    }
+  } else if (command === 'site') {
+    data = await executeSiteCommand(options, args);
     if (data && typeof data === 'object' && typeof data.helpText === 'string') {
       process.stdout.write(data.helpText);
       return;
