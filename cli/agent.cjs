@@ -110,19 +110,20 @@ Options: --app <alias|exe>, [--window-id w-...], [--title-includes substr], [--l
   site: `Site adapter & web intelligence subcommands (node cli/agent.cjs [global options] site <subcommand> ...):
 
   list      List built-in and user site adapters (--site NAME, --sites-dir DIR, --compact)
-  info      Inspect commands and arg schema for one adapter (site info github)
+  info      Inspect commands and arg schema for one adapter (site info github|bilibili|intel)
   check     Validate adapter definitions without executing network calls (site check [site])
-  run       Run a site adapter command (site run github repo --target owner/repo [--sites-dir DIR])
+  run       Run a site adapter command (site run github health --target owner/repo [--sites-dir DIR])
   fetch     Auto-route any public http(s) URL to the matching adapter (site fetch https://... [--mode auto|direct|browser])
-  scaffold  Generate a new adapter template (requires --write; site scaffold my-site --strategy public|cookie|ui [--domain example.com] [--out-dir DIR] [--with-test])
+  scaffold  Generate a new adapter template (requires --write; site scaffold my-site --strategy public|cookie|ui [--template default|chrome-session|api-in-page] [--domain example.com] [--out-dir DIR] [--with-test])
 
 Examples:
   node cli/agent.cjs site list
-  node cli/agent.cjs site run hackernews top --limit 5
-  node cli/agent.cjs site run github repo --target linxi27667/agent-pilot
+  node cli/agent.cjs site run bilibili video --target BV1xx411c7mD
+  node cli/agent.cjs site run github health --target linxi27667/agent-pilot
+  node cli/agent.cjs site run intel digest --query "browser agent" --categories cs.AI,cs.SE --limit 5
   node cli/agent.cjs site fetch https://www.v2ex.com/t/1000
   node cli/agent.cjs --scene chrome site fetch https://example.com --mode browser
-  node cli/agent.cjs --write site scaffold my-blog --domain example.com --strategy public --with-test`,
+  node cli/agent.cjs --write site scaffold my-portal --strategy cookie --template api-in-page --domain portal.example --with-test`,
 };
 
 function isHelpArgList(args) {
@@ -1180,6 +1181,7 @@ async function executeSiteCommand(options, args) {
       site: siteName,
       command: typeof flags.command === 'string' ? flags.command : 'read',
       strategy: typeof flags.strategy === 'string' ? flags.strategy : 'public',
+      template: typeof flags.template === 'string' ? flags.template : 'default',
       domain: typeof flags.domain === 'string' ? flags.domain : '',
       description: typeof flags.description === 'string' ? flags.description : '',
       outDir: typeof flags['out-dir'] === 'string' ? flags['out-dir'] : undefined,

@@ -33,15 +33,17 @@ node cli/agent.cjs --write --mode exclusive desktop chat-send --stdin
 node cli/agent.cjs --write desktop deliver --stdin
 node cli/agent.cjs --write --mode exclusive desktop batch --stdin
 node cli/agent.cjs site list
-node cli/agent.cjs site run github repo --target linxi27667/agent-pilot
+node cli/agent.cjs site run bilibili video --target BV1xx411c7mD
+node cli/agent.cjs site run github health --target linxi27667/agent-pilot
+node cli/agent.cjs site run intel digest --query "browser agent" --categories cs.AI,cs.SE --limit 5
 node cli/agent.cjs site fetch https://example.com
-node cli/agent.cjs --write site scaffold my-site --domain example.com --strategy public
+node cli/agent.cjs --write site scaffold my-portal --domain portal.example --strategy cookie --template api-in-page
 node cli/agent.cjs run --file .\my-reviewed-workflow.cjs
 ```
 
 ### Pluggable Site Adapters & Web Intelligence (`lib/sites`)
 
-Absorbs core patterns from [OpenCLI](https://github.com/jackwener/OpenCLI) (`Apache-2.0`) and [Agent-Reach](https://github.com/Panniantong/Agent-Reach) (`MIT`) with **zero added npm dependencies**: declarative adapters (`web`, `github`, `feed`, `hackernews`, `v2ex`, `docs`, `session-example`), unified JSON envelope & SSRF guards, honest anti-bot stopping (`PLATFORM_BLOCKED`), zero-focus-steal CDP tab fallback, one-command `site scaffold`, and 4 MCP tools (`site_list`, `site_run`, `site_fetch`, `site_scaffold`).
+Absorbs core patterns from [OpenCLI](https://github.com/jackwener/OpenCLI) (`Apache-2.0`) and [Agent-Reach](https://github.com/Panniantong/Agent-Reach) (`MIT`) with **zero added npm dependencies**: declarative adapters (`web`, `bilibili`, `github`, `intel`, `feed`, `hackernews`, `v2ex`, `docs`, `session-example`), enhanced Chinese tech-blog/Zhihu/WeChat Markdown extraction, unified JSON envelope & SSRF guards, honest anti-bot/login-wall stopping (`PLATFORM_BLOCKED` / `NEED_LOGIN`), reusable logged-in Chrome CDP session templates (`chrome-session` / `api-in-page`), and 7 site MCP tools (`site_list`, `site_run`, `site_fetch`, `site_bilibili_read`, `site_github_health`, `site_intel_digest`, `site_scaffold`).
 
 See [docs/site-adapters.md](docs/site-adapters.md) for full CLI/MCP docs, OpenCLI migration steps, and upstream fork retention guidance, and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and license notices.
 
