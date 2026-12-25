@@ -10,3 +10,8 @@
 - 专用窗口入口：`lib/profile/Start-DebugBrowser.ps1`。已在运行则复用同一配置目录和端口。日常 Edge 的 `Connect-ExistingEdge.ps1` 是遗留路径，每次新 WebSocket 都可能再弹允许框。
 - 只访问用户点名的站点和页面，不读取无关标签页。
 - Firefox、Safari 等不同引擎需要单独接入 Playwright 或 WebDriver。本版本不声称已经支持它们。
+
+## 相关文档
+
+- [浏览器自动化速度与 Token 三层分流指南](browser-routing-and-token-tiers.md)
+- [反检测浏览器内核（含 CloakBrowser）选型评估与不采用结论](anti-detect-browser-evaluation.md)

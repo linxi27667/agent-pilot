@@ -11,6 +11,7 @@ const SPEC_JSON = path.join(ROOT, 'lib', 'profile', 'launch-profiles.json');
 const SPEC_SCRIPT = path.join(ROOT, 'lib', 'profile', 'LaunchProfileSpec.ps1');
 const SETUP_SCRIPT = path.join(ROOT, 'lib', 'profile', 'Setup-DebugShortcuts.ps1');
 const BROWSER_SCRIPT = path.join(ROOT, 'lib', 'profile', 'Start-DebugBrowser.ps1');
+const CHROME_SCRIPT = path.join(ROOT, 'lib', 'profile', 'Start-DebugChrome.ps1');
 
 const isWindows = process.platform === 'win32';
 
@@ -114,7 +115,7 @@ test('DesktopLaunchGuard ghost risk detection covers hidden desktop, missing def
 
 test('DesktopLaunchGuard Test-BrowserMainProcessCommand isolates main browser processes from subprocesses and sibling profiles', { skip: !isWindows }, () => {
   const results = runPwshJson(`
-    $p = 'C:\\Users\\test\\AppData\\Local\\AgentBrowserBridge\\profiles\\Edge-K3Cloud'
+    $p = 'C:\\Users\\test\\AppData\\Local\\AgentBrowserBridge\\profiles\\Edge-smoke'
     [PSCustomObject]@{
       mainQuoted   = Test-BrowserMainProcessCommand -CommandLine ('"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe" --remote-debugging-port=9224 --user-data-dir="' + $p + '"') -ProfileRoot $p
       crashpad     = Test-BrowserMainProcessCommand -CommandLine ('"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe" --type=crashpad-handler "--user-data-dir=' + $p + '"') -ProfileRoot $p
@@ -144,9 +145,9 @@ test('Canonical launch-profiles.json and LaunchProfileSpec emit standard ABB fla
 
   const res = runPwshJson(`
     $edgeDef   = Resolve-DebugProfileDefaults -Browser Edge -Scene default
-    $edgeK3    = Resolve-DebugProfileDefaults -Browser Edge -Scene K3Cloud
+    $edgeSmoke = Resolve-DebugProfileDefaults -Browser Edge -Scene smoke
     $chromeDef = Resolve-DebugProfileDefaults -Browser Chrome -Scene default
-    $edgeArgs  = Build-DebugBrowserArguments -Port $edgeK3.Port -ProfileRoot $edgeK3.ProfileRoot -BindAddress $edgeK3.BindAddress
+    $edgeArgs  = Build-DebugBrowserArguments -Port $edgeSmoke.Port -ProfileRoot $edgeSmoke.ProfileRoot -BindAddress $edgeSmoke.BindAddress
     $dailyBlocked = $false
     try {
       [void](Assert-NotDailyBrowserProfile -ProfileRoot (Join-Path $env:LOCALAPPDATA 'Microsoft\\Edge\\User Data'))
@@ -155,19 +156,19 @@ test('Canonical launch-profiles.json and LaunchProfileSpec emit standard ABB fla
     }
     [PSCustomObject]@{
       edgeDef      = $edgeDef
-      edgeK3       = $edgeK3
+      edgeSmoke    = $edgeSmoke
       chromeDef    = $chromeDef
       edgeArgs     = $edgeArgs
       dailyBlocked = $dailyBlocked
       expectedEdgeDefault = (Join-Path $env:LOCALAPPDATA 'AgentBrowserBridge\\profiles\\Edge-default')
-      expectedEdgeK3      = (Join-Path $env:LOCALAPPDATA 'AgentBrowserBridge\\profiles\\Edge-K3Cloud')
+      expectedEdgeSmoke   = (Join-Path $env:LOCALAPPDATA 'AgentBrowserBridge\\profiles\\Edge-smoke')
     } | ConvertTo-Json -Compress -Depth 5
   `);
 
   assert.equal(res.edgeDef.Port, 9224);
   assert.equal(res.edgeDef.ProfileRoot, res.expectedEdgeDefault);
-  assert.equal(res.edgeK3.Port, 9224);
-  assert.equal(res.edgeK3.ProfileRoot, res.expectedEdgeK3);
+  assert.equal(res.edgeSmoke.Port, 9224);
+  assert.equal(res.edgeSmoke.ProfileRoot, res.expectedEdgeSmoke);
   assert.equal(res.chromeDef.Port, 9222);
   assert.equal(res.dailyBlocked, true);
 
@@ -192,11 +193,11 @@ test('Setup-DebugShortcuts creates, audits, protects, and repairs .lnk shortcuts
     try { fs.rmSync(tempDesktop, { recursive: true, force: true }); } catch {}
   });
 
-  const missingCheck = runScript(SETUP_SCRIPT, ['-Browser', 'Edge', '-Scene', 'K3Cloud', '-DesktopDir', tempDesktop, '-CheckOnly', '-Json']);
+  const missingCheck = runScript(SETUP_SCRIPT, ['-Browser', 'Edge', '-Scene', 'smoke', '-DesktopDir', tempDesktop, '-CheckOnly', '-Json']);
   assert.equal(missingCheck.status, 2);
   assert.equal(JSON.parse(missingCheck.stdout).items[0].status, 'missing');
 
-  const createRes = runScript(SETUP_SCRIPT, ['-Browser', 'Edge', '-Scene', 'K3Cloud', '-DesktopDir', tempDesktop, '-Json']);
+  const createRes = runScript(SETUP_SCRIPT, ['-Browser', 'Edge', '-Scene', 'smoke', '-DesktopDir', tempDesktop, '-Json']);
   assert.equal(createRes.status, 0, createRes.stderr);
   const createJson = JSON.parse(createRes.stdout);
   assert.equal(createJson.items[0].action, 'created');
@@ -205,6 +206,34 @@ test('Setup-DebugShortcuts creates, audits, protects, and repairs .lnk shortcuts
   const lnkPath = path.join(tempDesktop, 'EdgeDebug.lnk');
   assert.equal(fs.existsSync(lnkPath), true);
 
+  const unchangedRes = runScript(SETUP_SCRIPT, ['-Browser', 'Edge', '-Scene', 'smoke', '-DesktopDir', tempDesktop, '-Json']);
+  assert.equal(unchangedRes.status, 0, unchangedRes.stderr);
+  assert.equal(JSON.parse(unchangedRes.stdout).items[0].action, 'unchanged');
+
+  // Benign Windows taskbar telemetry suffix must NOT mark shortcut as drifted
+  execFileSync('pwsh', ['-NoProfile', '-Command', `
+    $sh = New-Object -ComObject WScript.Shell
+    $sc = $sh.CreateShortcut(${JSON.stringify(lnkPath)})
+    $sc.Arguments = $sc.Arguments + ' --source-shortcut-location=taskbar'
+    $sc.Save()
+  `], { encoding: 'utf8', windowsHide: true });
+  const taskbarCheck = runScript(SETUP_SCRIPT, ['-Browser', 'Edge', '-Scene', 'smoke', '-DesktopDir', tempDesktop, '-CheckOnly', '-Json']);
+  assert.equal(taskbarCheck.status, 0, `Taskbar suffix should remain compliant: ${taskbarCheck.stdout}`);
+  assert.equal(JSON.parse(taskbarCheck.stdout).items[0].status, 'up-to-date');
+
+  // Forbidden flag must be caught as drifted even when required flags are present
+  execFileSync('pwsh', ['-NoProfile', '-Command', `
+    $sh = New-Object -ComObject WScript.Shell
+    $sc = $sh.CreateShortcut(${JSON.stringify(lnkPath)})
+    $sc.Arguments = $sc.Arguments + ' --disable-web-security'
+    $sc.Save()
+  `], { encoding: 'utf8', windowsHide: true });
+  const forbiddenCheck = runScript(SETUP_SCRIPT, ['-Browser', 'Edge', '-Scene', 'smoke', '-DesktopDir', tempDesktop, '-CheckOnly', '-Json']);
+  assert.equal(forbiddenCheck.status, 3);
+  const forbiddenJson = JSON.parse(forbiddenCheck.stdout);
+  assert.equal(forbiddenJson.items[0].status, 'drifted');
+  assert.ok(forbiddenJson.items[0].forbiddenFlagsFound.includes('--disable-web-security'));
+
   execFileSync('pwsh', ['-NoProfile', '-Command', `
     $sh = New-Object -ComObject WScript.Shell
     $sc = $sh.CreateShortcut(${JSON.stringify(lnkPath)})
@@ -212,23 +241,23 @@ test('Setup-DebugShortcuts creates, audits, protects, and repairs .lnk shortcuts
     $sc.Save()
   `], { encoding: 'utf8', windowsHide: true });
 
-  const driftCheck = runScript(SETUP_SCRIPT, ['-Browser', 'Edge', '-Scene', 'K3Cloud', '-DesktopDir', tempDesktop, '-CheckOnly', '-Json']);
+  const driftCheck = runScript(SETUP_SCRIPT, ['-Browser', 'Edge', '-Scene', 'smoke', '-DesktopDir', tempDesktop, '-CheckOnly', '-Json']);
   assert.equal(driftCheck.status, 3);
   const driftJson = JSON.parse(driftCheck.stdout);
   assert.equal(driftJson.items[0].status, 'drifted');
   assert.ok(driftJson.items[0].missingFlags.includes('--remote-debugging-address=127.0.0.1'));
 
-  const skipDrift = runScript(SETUP_SCRIPT, ['-Browser', 'Edge', '-Scene', 'K3Cloud', '-DesktopDir', tempDesktop, '-Json']);
+  const skipDrift = runScript(SETUP_SCRIPT, ['-Browser', 'Edge', '-Scene', 'smoke', '-DesktopDir', tempDesktop, '-Json']);
   assert.equal(skipDrift.status, 3);
   assert.equal(JSON.parse(skipDrift.stdout).items[0].action, 'skipped-drifted');
 
-  const repaired = runScript(SETUP_SCRIPT, ['-Browser', 'Edge', '-Scene', 'K3Cloud', '-DesktopDir', tempDesktop, '-Force', '-Json']);
+  const repaired = runScript(SETUP_SCRIPT, ['-Browser', 'Edge', '-Scene', 'smoke', '-DesktopDir', tempDesktop, '-Force', '-Json']);
   assert.equal(repaired.status, 0);
   assert.equal(JSON.parse(repaired.stdout).items[0].action, 'repaired');
 });
 
 test('PowerShell 7 and Windows PowerShell 5.1 both parse all launcher and setup scripts cleanly', { skip: !isWindows }, () => {
-  const files = [GUARD_SCRIPT, SPEC_SCRIPT, SETUP_SCRIPT, BROWSER_SCRIPT];
+  const files = [GUARD_SCRIPT, SPEC_SCRIPT, SETUP_SCRIPT, BROWSER_SCRIPT, CHROME_SCRIPT];
   const parseCmd = [
     '$files = @(' + files.map((f) => `'${f.replace(/'/g, "''")}'`).join(', ') + ')',
     'foreach ($f in $files) {',
@@ -269,6 +298,9 @@ test('Start-DebugBrowser -CheckOnly -Json and hidden-desktop fail-fast guard beh
   assert.equal(typeof checkJson.desktopContext.WindowStation, 'string');
   assert.equal(typeof checkJson.desktopContext.DesktopName, 'string');
   assert.equal(typeof checkJson.desktopContext.IsKillOnJobClose, 'boolean');
+  assert.equal(typeof checkJson.shortcutPath, 'string');
+  assert.equal(typeof checkJson.shortcutExists, 'boolean');
+  assert.equal(typeof checkJson.shortcutMatchesSpec, 'boolean');
   assert.match(checkJson.recommendedCommandLine, /--remote-debugging-address=127\.0\.0\.1/);
   assert.match(checkJson.recommendedCommandLine, /--remote-debugging-port=19224/);
   assert.equal(fs.existsSync(tempProfile), false, 'CheckOnly must not create ProfileRoot');
@@ -285,6 +317,34 @@ test('Start-DebugBrowser -CheckOnly -Json and hidden-desktop fail-fast guard beh
     assert.equal(launchJson.ok, false);
     assert.equal(launchJson.status, 'blocked-hidden-desktop');
     assert.equal(launchJson.errorCode, 'ERR_HIDDEN_DESKTOP_LAUNCH');
+    assert.equal(typeof launchJson.shortcutExists, 'boolean');
+    assert.equal(typeof launchJson.shortcutMatchesSpec, 'boolean');
     assert.equal(fs.existsSync(tempProfile), false, 'Blocked launch must not create ProfileRoot or spawn browser');
   }
+});
+
+test('Start-DebugChrome wrapper delegates -CheckOnly -Json cleanly to Chrome spec without creating ProfileRoot', { skip: !isWindows }, (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'abb-chrome-guard-test-'));
+  const tempProfile = path.join(tempRoot, 'profile');
+  const stubExe = path.join(tempRoot, 'chrome.exe');
+  fs.writeFileSync(stubExe, '');
+  t.after(() => {
+    try { fs.rmSync(tempRoot, { recursive: true, force: true }); } catch {}
+  });
+  const checkRes = runScript(CHROME_SCRIPT, [
+    '-Port', '19222',
+    '-ProfileRoot', tempProfile,
+    '-ExecutablePath', stubExe,
+    '-CheckOnly',
+    '-Json',
+  ]);
+  assert.equal(checkRes.status, 2, `Expected exit 2 for not-running Chrome check, got ${checkRes.status}: ${checkRes.stderr}`);
+  const checkJson = JSON.parse(checkRes.stdout);
+  assert.equal(checkJson.ok, false);
+  assert.equal(checkJson.browser, 'Chrome');
+  assert.equal(checkJson.port, 19222);
+  assert.equal(checkJson.status, 'not-running');
+  assert.match(checkJson.shortcutPath, /ChromeDebug\.lnk$/i);
+  assert.match(checkJson.recommendedCommandLine, /--remote-debugging-port=19222/);
+  assert.equal(fs.existsSync(tempProfile), false, 'Chrome CheckOnly must not create ProfileRoot');
 });
