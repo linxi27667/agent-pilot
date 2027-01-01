@@ -4,6 +4,7 @@ const path = require('node:path');
 const { createAutomation, routeTask, doctor, runWorkflow, exclusiveLock, loadLocalConfig } = require('../lib/automation');
 const { fail, normalizeOptions, serializeError } = require('../lib/automation/errors');
 const traceMod = require('../lib/trace');
+const snapshotAuditMod = require('../lib/snapshotAudit');
 const appRegistry = require('../lib/desktop/appRegistry');
 const winHelper = require('../lib/desktop/winHelper');
 const sceneMod = require('../lib/cdp/scene');
@@ -130,6 +131,22 @@ Recording a trace on any command:
   node cli/agent.cjs --trace-out run.jsonl doctor --deep --json
   node cli/agent.cjs --trace-out run.jsonl site run github health --target linxi27667/agent-pilot
   node cli/agent.cjs trace-report run.jsonl --out report.html`,
+  'snapshot-diff': `snapshot-diff: pure-offline DOM/A11y snapshot structural diff & selector drift scorer
+
+Usage:
+  node cli/agent.cjs snapshot-diff <before.json|txt> <after.json|txt> [--selectors-file selectors.json] [--include-non-interactive] [--out-json diff.json] [--out-html card.html] [--title "..."]
+
+Examples:
+  node cli/agent.cjs snapshot-diff before.snap.txt after.snap.txt
+  node cli/agent.cjs snapshot-diff before.json after.json --selectors-file selectors.json --out-html drift-card.html`,
+  'contract-audit': `contract-audit: pure-offline site adapter conformance & snapshot drift audit report (JSON + zero-CDN HTML card)
+
+Usage:
+  node cli/agent.cjs contract-audit [--before snap1.json --after snap2.json] [--selectors-file selectors.json] [--site NAME] [--sites-dir DIR] [--strict] [--skip-sites] [--out-json audit.json] [--out-html audit.html] [--title "..."]
+
+Examples:
+  node cli/agent.cjs contract-audit --strict --out-html contract-card.html
+  node cli/agent.cjs contract-audit --before before.json --after after.json --out-json audit.json --out-html audit.html`,
   site: `Site adapter & web intelligence subcommands (node cli/agent.cjs [global options] site <subcommand> ...):
 
   list      List built-in and user site adapters (--site NAME, --sites-dir DIR, --compact)
@@ -167,6 +184,8 @@ const HELP = `Agent Browser Bridge unified canonical entry (trusted local code, 
 Single canonical CLI — do NOT call legacy PowerShell helpers or spawn per-step desktop processes:
   node cli/agent.cjs doctor [--deep] [--json] [--strict] [--prune-stale] [--scene smoke]
   node cli/agent.cjs trace-report <trace.jsonl> [--out report.html] [--title "..."] [--summary-only]
+  node cli/agent.cjs snapshot-diff <before> <after> [--selectors-file selectors.json] [--out-json FILE] [--out-html FILE]
+  node cli/agent.cjs contract-audit [--before FILE --after FILE] [--site NAME] [--strict] [--out-json FILE] [--out-html FILE]
   node cli/agent.cjs route --url https://example.com | --app notepad.exe | --file data.csv
   node cli/agent.cjs browser scenes
   node cli/agent.cjs --scene chrome browser tabs
@@ -1378,6 +1397,97 @@ async function main(argv, signal) {
         outPath: kv['--out'] || kv['--output'],
         title: kv['--title'],
         writeFile: !summaryOnly,
+      });
+    } else if (command === 'snapshot-diff') {
+      if (isHelpArgList(args) || !args.length) {
+        if (!args.length) throw fail('INVALID_ARGS', 'snapshot-diff requires <before> <after>');
+        process.stdout.write(getSubcommandHelp('snapshot-diff'));
+        return { helpText: true };
+      }
+      const pos = [];
+      const optTokens = [];
+      const boolFlags = new Set(['--include-non-interactive']);
+      for (let i = 0; i < args.length; i++) {
+        if (boolFlags.has(args[i])) continue;
+        if (args[i].startsWith('--')) {
+          optTokens.push(args[i]);
+          if (i + 1 < args.length) optTokens.push(args[++i]);
+        } else {
+          pos.push(args[i]);
+        }
+      }
+      const kv = pairs(optTokens, ['--before', '--after', '--selectors-file', '--out-json', '--out-html', '--title']);
+      const beforePath = pos[0] || kv['--before'];
+      const afterPath = pos[1] || kv['--after'];
+      if (!beforePath || !afterPath || pos.length > 2) {
+        throw fail('INVALID_ARGS', 'snapshot-diff requires <before> and <after> snapshot paths');
+      }
+      let selectors;
+      if (kv['--selectors-file']) {
+        const selFile = path.resolve(kv['--selectors-file']);
+        if (!fs.existsSync(selFile)) throw fail('INVALID_ARGS', `Selectors file not found: ${kv['--selectors-file']}`);
+        const parsedSel = JSON.parse(fs.readFileSync(selFile, 'utf8'));
+        selectors = Array.isArray(parsedSel) ? parsedSel : parsedSel?.selectors;
+      }
+      const diff = snapshotAuditMod.diffSnapshotsStructured(beforePath, afterPath, {
+        selectors,
+        includeNonInteractive: args.includes('--include-non-interactive'),
+      });
+      if (kv['--out-json'] || kv['--out-html']) {
+        const auditRes = snapshotAuditMod.generateContractAuditReport({
+          snapshotDiff: diff,
+          skipSiteConformance: true,
+          title: kv['--title'] || 'agent-pilot Offline Snapshot Diff Card',
+          outJsonPath: kv['--out-json'],
+          outHtmlPath: kv['--out-html'],
+        });
+        data = {
+          ...diff,
+          ...(auditRes.outJsonPath ? { outJsonPath: auditRes.outJsonPath } : {}),
+          ...(auditRes.outHtmlPath ? { outHtmlPath: auditRes.outHtmlPath } : {}),
+          htmlBytes: auditRes.htmlBytes,
+        };
+      } else {
+        data = diff;
+      }
+    } else if (command === 'contract-audit') {
+      if (isHelpArgList(args)) {
+        process.stdout.write(getSubcommandHelp('contract-audit'));
+        return { helpText: true };
+      }
+      const optTokens = [];
+      const boolFlags = new Set(['--strict', '--skip-sites', '--include-non-interactive']);
+      for (let i = 0; i < args.length; i++) {
+        if (boolFlags.has(args[i])) continue;
+        if (args[i].startsWith('--')) {
+          optTokens.push(args[i]);
+          if (i + 1 < args.length) optTokens.push(args[++i]);
+        } else {
+          throw fail('INVALID_ARGS', `Unexpected positional argument "${args[i]}" for contract-audit`);
+        }
+      }
+      const kv = pairs(optTokens, ['--before', '--after', '--selectors-file', '--site', '--sites-dir', '--out-json', '--out-html', '--title']);
+      if (Boolean(kv['--before']) !== Boolean(kv['--after'])) {
+        throw fail('INVALID_ARGS', 'contract-audit requires both --before and --after when auditing snapshot drift');
+      }
+      let selectors;
+      if (kv['--selectors-file']) {
+        const selFile = path.resolve(kv['--selectors-file']);
+        if (!fs.existsSync(selFile)) throw fail('INVALID_ARGS', `Selectors file not found: ${kv['--selectors-file']}`);
+        const parsedSel = JSON.parse(fs.readFileSync(selFile, 'utf8'));
+        selectors = Array.isArray(parsedSel) ? parsedSel : parsedSel?.selectors;
+      }
+      data = snapshotAuditMod.generateContractAuditReport({
+        ...(kv['--before'] ? { before: kv['--before'], after: kv['--after'] } : {}),
+        selectors,
+        site: kv['--site'],
+        sitesDir: kv['--sites-dir'],
+        strict: args.includes('--strict'),
+        skipSiteConformance: args.includes('--skip-sites'),
+        includeNonInteractive: args.includes('--include-non-interactive'),
+        outJsonPath: kv['--out-json'],
+        outHtmlPath: kv['--out-html'],
+        title: kv['--title'],
       });
     } else if (command === 'route') {
       if (isHelpArgList(args)) { process.stdout.write(getSubcommandHelp('route')); return { helpText: true }; }

@@ -588,8 +588,8 @@ test('scaffold supports chrome-session and api-in-page templates via CLI and MCP
     const mcp = createMcpDispatcher({ readOnly: true });
     const listRes = await mcp.handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
     const names = listRes.result.tools.map((t) => t.name);
-    assert.equal(names.length, 24);
-    for (const toolName of ['site_doctor', 'site_bilibili_read', 'site_github_health', 'site_intel_digest', 'pilot_doctor', 'trace_report']) {
+    assert.equal(names.length, 26);
+    for (const toolName of ['site_doctor', 'site_bilibili_read', 'site_github_health', 'site_intel_digest', 'pilot_doctor', 'trace_report', 'snapshot_diff', 'contract_audit']) {
       assert.ok(names.includes(toolName), `Expected ${toolName}`);
     }
 
