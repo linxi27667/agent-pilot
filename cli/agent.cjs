@@ -110,19 +110,23 @@ Options: --app <alias|exe>, [--window-id w-...], [--title-includes substr], [--l
   site: `Site adapter & web intelligence subcommands (node cli/agent.cjs [global options] site <subcommand> ...):
 
   list      List built-in and user site adapters (--site NAME, --sites-dir DIR, --compact)
-  info      Inspect commands and arg schema for one adapter (site info github|bilibili|intel)
+  info      Inspect commands and arg schema for one adapter (site info github|bilibili|intel|registry)
   check     Validate adapter definitions without executing network calls (site check [site])
+  doctor    Run conformance & security contract audit across adapters (site doctor [site] [--sites-dir DIR] [--strict])
   run       Run a site adapter command (site run github health --target owner/repo [--sites-dir DIR])
   fetch     Auto-route any public http(s) URL to the matching adapter (site fetch https://... [--mode auto|direct|browser])
-  scaffold  Generate a new adapter template (requires --write; site scaffold my-site --strategy public|cookie|ui [--template default|chrome-session|api-in-page] [--domain example.com] [--out-dir DIR] [--with-test])
+  scaffold  Generate a new adapter template (requires --write; site scaffold my-site --strategy public|cookie|ui [--template default|public-registry|chrome-session|api-in-page] [--domain example.com] [--out-dir DIR] [--with-test])
 
 Examples:
   node cli/agent.cjs site list
+  node cli/agent.cjs site doctor --strict
+  node cli/agent.cjs site run registry crates --query "serde" --limit 5
   node cli/agent.cjs site run bilibili video --target BV1xx411c7mD
   node cli/agent.cjs site run github health --target linxi27667/agent-pilot
   node cli/agent.cjs site run intel digest --query "browser agent" --categories cs.AI,cs.SE --limit 5
   node cli/agent.cjs site fetch https://www.v2ex.com/t/1000
   node cli/agent.cjs --scene chrome site fetch https://example.com --mode browser
+  node cli/agent.cjs --write site scaffold my-registry --template public-registry --domain api.example.com --with-test
   node cli/agent.cjs --write site scaffold my-portal --strategy cookie --template api-in-page --domain portal.example --with-test`,
 };
 
@@ -178,9 +182,10 @@ Single canonical CLI — do NOT call legacy PowerShell helpers or spawn per-step
   node cli/agent.cjs --write --mode exclusive desktop resize-window --window-id w-... --width 960 --height 680
   node cli/agent.cjs site list [--site github] [--compact]
   node cli/agent.cjs site check [site] [--sites-dir DIR]
+  node cli/agent.cjs site doctor [site] [--sites-dir DIR] [--strict]
   node cli/agent.cjs site run <site> <command> [--arg VALUE ...] [--args-json JSON | --stdin]
   node cli/agent.cjs site fetch <https://...> [--mode auto|direct|browser]
-  node cli/agent.cjs --write site scaffold <site> [--command read] [--strategy public|cookie|ui] [--domain HOST] [--out-dir DIR] [--with-test]
+  node cli/agent.cjs --write site scaffold <site> [--command read] [--strategy public|cookie|ui] [--template default|public-registry|chrome-session|api-in-page] [--domain HOST] [--out-dir DIR] [--with-test]
   node cli/agent.cjs run --file trusted-workflow.cjs
 
 Browser options: --url <substr>, --open-url <https://...>, --target <id>, --guard <expr>,
@@ -1108,7 +1113,7 @@ async function executeDesktopCommand(options, args) {
 async function executeSiteCommand(options, args) {
   if (!args.length || args[0] === '--help' || args[0] === '-h' || args[0] === 'help') {
     if (!args.length) {
-      throw fail('INVALID_ARGS', 'site requires a subcommand (list|info|check|run|fetch|scaffold)');
+      throw fail('INVALID_ARGS', 'site requires a subcommand (list|info|check|doctor|run|fetch|scaffold)');
     }
     return { helpText: getSubcommandHelp('site') };
   }
@@ -1169,6 +1174,16 @@ async function executeSiteCommand(options, args) {
     if (pos.length > 1) throw fail('INVALID_ARGS', 'site check accepts at most one <site> name');
     return sites.checkAdapters(pos[0], {
       sitesDir: typeof flags['sites-dir'] === 'string' ? flags['sites-dir'] : undefined,
+    });
+  }
+
+  if (sub === 'doctor') {
+    const { flags, pos } = parseSiteFlags(rest);
+    if (pos.length > 1) throw fail('INVALID_ARGS', 'site doctor accepts at most one <site> name');
+    return sites.doctorSites({
+      site: pos[0] || (typeof flags.site === 'string' ? flags.site : undefined),
+      sitesDir: typeof flags['sites-dir'] === 'string' ? flags['sites-dir'] : undefined,
+      strict: Boolean(flags.strict),
     });
   }
 
@@ -1250,7 +1265,7 @@ async function executeSiteCommand(options, args) {
     return envelope;
   }
 
-  throw fail('INVALID_ARGS', `Unknown site subcommand "${sub}" (expected list|info|check|run|fetch|scaffold)`);
+  throw fail('INVALID_ARGS', `Unknown site subcommand "${sub}" (expected list|info|check|doctor|run|fetch|scaffold)`);
 }
 
 async function main(argv, signal) {

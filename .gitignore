@@ -13,9 +13,11 @@ profiles/*
 .agents/
 .claude/
 .codex/
+.cursor/
 
 # 临时文件
 *.log
+tmp_*.sql
 .DS_Store
 Thumbs.db
 # Excluded source-only business-specific helpers

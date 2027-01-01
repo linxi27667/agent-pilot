@@ -637,6 +637,13 @@ test('Windows live custom-drawn WeCom simulator: tray wake, OCR session switch, 
      $b2.Dispose();`,
   ], { windowsHide: true });
 
+  if (envInfo.isInteractiveDefaultDesktop) {
+    const preAllWins = await realAuto.desktop.adListWindows().catch(() => []);
+    if (!Array.isArray(preAllWins) || !preAllWins.some(w => w && w.is_focused)) {
+      t.skip('Interactive Windows desktop has no active foreground window (workstation locked); skipping live focus/clipboard GUI simulator');
+      return;
+    }
+  }
   const desktop = createTestDesktopAdapter(realAuto.desktop, simExe, envInfo.isInteractiveDefaultDesktop);
 
   try {

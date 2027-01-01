@@ -16,8 +16,16 @@ No new runtime npm dependencies were added (built on Node.js >= 22 built-ins and
 node cli/agent.cjs site list [--site github|bilibili|intel] [--sites-dir DIR] [--compact]
 node cli/agent.cjs site info bilibili
 
-# Static validation (no network traffic)
+# Static validation & contract conformance audit (no network traffic)
 node cli/agent.cjs site check [site] [--sites-dir DIR]
+node cli/agent.cjs site doctor [site] [--sites-dir DIR] [--strict]
+
+# Generic Public Registries & Multi-Feed Batch Aggregator (crates.io / PyPI / JSON registries / RSS+Atom+JSON Feed)
+node cli/agent.cjs site run registry crates --query "serde" --limit 5
+node cli/agent.cjs site run registry pypi --package httpx
+node cli/agent.cjs site run registry query --url https://crates.io/api/v1/crates?q=tauri --itemsPath crates --limit 5
+node cli/agent.cjs site run registry feeds --urls https://hnrss.org/frontpage,https://blog.rust-lang.org/feed.xml --limit 15
+node cli/agent.cjs site run feed batch --urls https://hnrss.org/frontpage,https://blog.rust-lang.org/feed.xml --limit 15
 
 # Bilibili (public APIs first; stops honestly on HTTP 412 / -352 / login gates)
 node cli/agent.cjs site run bilibili video --target BV1xx411c7mD [--page 2]
@@ -59,6 +67,7 @@ node cli/agent.cjs --scene chrome site fetch https://example.com --mode browser
 
 # Scaffold a new user adapter (requires --write)
 node cli/agent.cjs --write site scaffold my-site --domain example.com --strategy public --with-test
+node cli/agent.cjs --write site scaffold my-catalog --domain catalog.example.org --template public-registry --with-test
 node cli/agent.cjs --write site scaffold my-blog --domain blog.example --strategy cookie --template chrome-session --with-test
 node cli/agent.cjs --write site scaffold my-portal --domain portal.example --strategy cookie --template api-in-page --with-test
 ```
@@ -67,22 +76,24 @@ User adapters are loaded from `AGENT_PILOT_SITES_DIR` or `%LOCALAPPDATA%\AgentBr
 
 ## MCP Tools
 
-The MCP server (`node cli/mcp.cjs`) exposes **7 site tools** alongside the 14 `desktop_*` tools (**21 tools total**):
+The MCP server (`node cli/mcp.cjs`) exposes **8 site tools** alongside the 14 `desktop_*` tools (**22 tools total**):
 
 | Tool | Read-Only | Description |
 | --- | --- | --- |
 | `site_list` | Yes | List built-in and user adapters (`site`, `sitesDir`, `includeCommands`). |
+| `site_doctor` | Yes | Run offline conformance & security contract audit across built-in and user adapters (`site`, `sitesDir`, `strict`). |
 | `site_run` | Yes* | Execute any adapter command (`site`, `command`, `args`, `sitesDir`, `timeoutMs`). *Commands with `access: 'write'` require `--write`. |
 | `site_fetch` | Yes | Auto-route any public `http(s)` URL (`url`, `mode: auto\|direct\|browser`). |
 | `site_bilibili_read` | Yes | Dedicated shortcut for `bilibili` (`action: video\|user\|comments\|subtitle\|hot`, `target`, `page`, `parent`, `top`, `lang`, `includeCues`, `limit`). |
 | `site_github_health` | Yes | Dedicated shortcut for `github/health` (stars, license, commits, releases, issues/PRs, grade & Markdown report). |
 | `site_intel_digest` | Yes | Dedicated shortcut for `intel/digest` (arXiv + HN + optional GitHub -> structured `meta.digest` JSON + `meta.brief_markdown`). |
-| `site_scaffold` | No (`--write`) | Generate a new adapter file (`site`, `command`, `strategy`, `template: default\|chrome-session\|api-in-page`, `domain`, `outDir`, `withTest`, `force`). |
+| `site_scaffold` | No (`--write`) | Generate a new adapter file (`site`, `command`, `strategy`, `template: default\|public-registry\|chrome-session\|api-in-page`, `domain`, `outDir`, `withTest`, `force`). |
 
 ## Built-in Adapters
 
 | Site | Commands | Strategy | Notes |
 | --- | --- | --- | --- |
+| `registry` | `query`, `crates`, `pypi`, `feeds` | `public` | Generic paginated public JSON registry reader (dot-path extraction, bounded `maxPages`, SSRF origin check, TTL cache), crates.io & PyPI lookups, plus deduplicated multi-feed RSS/Atom/JSON Feed batching. |
 | `web` | `read`, `extract`, `search` | `public` / `local` / `cookie` fallback | Enhanced Chinese tech-blog/Zhihu/WeChat/Juejin/CSDN/CNBlogs Markdown extractor (code fences w/ `data-lang` & dynamic backticks, GFM tables w/ escaped pipes, lazy images + `<noscript>` recovery + `<figcaption>`, redirect unwrapping, `<ol>`/`<ul>` nesting), Zhihu/WeChat/Bilibili verification & login wall detection, SPA fallback to leased background CDP tab. |
 | `bilibili` | `video`, `user`, `comments`, `subtitle`, `hot` | `public` | Public APIs first (`view`, `card`, `relation/stat`, `reply`, `player/v2`, `popular`, `b23.tv` SSRF-safe redirect). Stops honestly on HTTP 412 / `-352` / `-412` (`PLATFORM_BLOCKED`) and `-101` / `need_login_subtitle` (`NEED_LOGIN`). Scrubs raw signed `subtitle_url` tokens. |
 | `github` | `repo`, `health`, `issues`, `releases`, `search` | `public` | Public GitHub REST API with optional `GH_TOKEN`/`GITHUB_TOKEN` env var (never hardcoded or echoed). `health` produces deterministic grade/scorecard + Markdown report + rate-limit headers. Deep `search` adds `sort`, `order`, `language`, `minStars`, `topic`, `license`, `pushedAfter`, `excludeArchived`. |

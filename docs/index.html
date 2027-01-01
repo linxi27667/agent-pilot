@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>agent-pilot v0.11.0 — AI-Native Browser CDP &amp; Windows Desktop Co-Pilot</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a30;
+      --panel-alt: #182341;
+      --border: #26345c;
+      --text: #e6edf8;
+      --muted: #9eb0d1;
+      --accent: #38bdf8;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --violet: #a78bfa;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at 15% 0%, #17254a 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.6;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 36px 24px 72px; }
+    .hero {
+      padding: 40px 36px;
+      background: linear-gradient(135deg, rgba(24,35,65,0.94), rgba(14,21,40,0.94));
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.35);
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+    .badge {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(56,189,248,0.1);
+      color: var(--accent);
+    }
+    .badge.ok { background: rgba(52,211,153,0.12); color: var(--emerald); border-color: rgba(52,211,153,0.35); }
+    .badge.warn { background: rgba(251,191,36,0.12); color: var(--amber); border-color: rgba(251,191,36,0.35); }
+    .badge.violet { background: rgba(167,139,250,0.12); color: var(--violet); border-color: rgba(167,139,250,0.35); }
+    h1 { margin: 0 0 12px; font-size: clamp(28px, 4vw, 42px); letter-spacing: -0.02em; }
+    .lead { margin: 0 0 22px; color: var(--muted); max-width: 780px; font-size: 16px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn {
+      display: inline-block;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 14px;
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--text);
+    }
+    .btn.primary { background: var(--accent); color: #061224; border-color: var(--accent); }
+    .btn:hover { text-decoration: none; filter: brightness(1.08); }
+
+    h2 { margin: 44px 0 14px; font-size: 22px; letter-spacing: -0.01em; }
+    .sub { color: var(--muted); margin: 0 0 18px; font-size: 14px; }
+
+    .diagram-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      overflow-x: auto;
+    }
+    .diagram-box svg { width: 100%; height: auto; display: block; min-width: 760px; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 16px; color: var(--text); }
+    .card p { margin: 0; font-size: 14px; color: var(--muted); }
+    .pill {
+      display: inline-block;
+      margin-bottom: 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--emerald);
+      background: rgba(52,211,153,0.1);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    pre {
+      margin: 0;
+      padding: 16px 18px;
+      background: #080d1a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: #dbeafe;
+    }
+    .cmd-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .tab-btn {
+      cursor: pointer;
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--muted);
+    }
+    .tab-btn.active {
+      background: rgba(56,189,248,0.16);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      font-size: 14px;
+    }
+    th, td { padding: 11px 14px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: var(--panel-alt); color: var(--text); font-weight: 600; }
+    td { color: var(--muted); }
+    code {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      background: rgba(148,163,184,0.14);
+      padding: 1px 5px;
+      border-radius: 5px;
+      color: #e2e8f0;
+    }
+    footer {
+      margin-top: 56px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="hero">
+      <div class="badges">
+        <span class="badge">v0.11.0</span>
+        <span class="badge ok">Node.js &gt;= 22 · Zero Extra Runtime Deps</span>
+        <span class="badge violet">22 MCP Tools (stdio + Streamable HTTP)</span>
+        <span class="badge warn">Read-Only &amp; Cooperative by Default</span>
+      </div>
+      <h1>agent-pilot</h1>
+      <p class="lead">
+        AI-native local co-pilot unifying <strong>dedicated Chromium CDP automation</strong>,
+        <strong>Rust UIA Windows desktop control</strong> (<code>agent-desktop</code>),
+        <strong>capture-invisible native Ego HUD</strong>, and <strong>contract-audited pluggable site adapters</strong>
+        behind one canonical CLI and MCP server.
+      </p>
+      <div class="cta-row">
+        <a class="btn primary" href="https://github.com/linxi27667/agent-pilot">GitHub Repository</a>
+        <a class="btn" href="https://github.com/linxi27667/agent-pilot/releases/tag/v0.11.0">Release v0.11.0</a>
+        <a class="btn" href="https://github.com/linxi27667/agent-pilot/blob/main/docs/site-adapters.md">Site Adapters Guide</a>
+        <a class="btn" href="https://github.com/linxi27667/agent-pilot/blob/main/docs/automation.md">Automation Manual</a>
+      </div>
+    </section>
+
+    <h2>Unified Architecture</h2>
+    <p class="sub">Zero external CDNs — every layer shares explicit execution policy, target leases, and retry-safe error dispositions.</p>
+    <div class="diagram-box">
+      <svg viewBox="0 0 980 350" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="agent-pilot unified architecture">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+          </marker>
+        </defs>
+        <rect x="20" y="16" width="940" height="58" rx="12" fill="#182341" stroke="#38bdf8" stroke-width="1.5" />
+        <text x="490" y="42" text-anchor="middle" fill="#e6edf8" font-size="15" font-weight="700">AI Agents &amp; Local Workflows (Codex · Cursor · Antigravity · Claude Code)</text>
+        <text x="490" y="61" text-anchor="middle" fill="#9eb0d1" font-size="12">Canonical CLI: node cli/agent.cjs   |   MCP Server: node cli/mcp.cjs (--stdio / loopback --http, 22 tools)</text>
+
+        <line x1="250" y1="74" x2="250" y2="108" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)" />
+        <line x1="490" y1="74" x2="490" y2="108" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)" />
+        <line x1="730" y1="74" x2="730" y2="108" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)" />
+
+        <rect x="20" y="112" width="940" height="46" rx="10" fill="#10192f" stroke="#34d399" stroke-width="1.2" />
+        <text x="490" y="139" text-anchor="middle" fill="#34d399" font-size="13" font-weight="600">
+          Policy &amp; Safety Layer: Read-Only Default · Cooperative/Exclusive Locks · SSRF Guards · Credential Scrubbing · Honest Anti-Bot Stop
+        </text>
+
+        <line x1="140" y1="158" x2="140" y2="194" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)" />
+        <line x1="373" y1="158" x2="373" y2="194" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)" />
+        <line x1="607" y1="158" x2="607" y2="194" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)" />
+        <line x1="840" y1="158" x2="840" y2="194" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)" />
+
+        <rect x="20" y="198" width="225" height="134" rx="12" fill="#121a30" stroke="#38bdf8" stroke-width="1.3" />
+        <text x="132" y="222" text-anchor="middle" fill="#38bdf8" font-size="14" font-weight="700">Browser CDP Engine</text>
+        <text x="36" y="246" fill="#cbd5e1" font-size="12">• Dedicated Edge / Chrome</text>
+        <text x="36" y="266" fill="#cbd5e1" font-size="12">• Hybrid AX/DOM @eN refs</text>
+        <text x="36" y="286" fill="#cbd5e1" font-size="12">• Zero-focus-steal background</text>
+        <text x="36" y="306" fill="#cbd5e1" font-size="12">• [AI] tab-strip indicator</text>
+
+        <rect x="260" y="198" width="225" height="134" rx="12" fill="#121a30" stroke="#a78bfa" stroke-width="1.3" />
+        <text x="372" y="222" text-anchor="middle" fill="#a78bfa" font-size="14" font-weight="700">Rust UIA Desktop</text>
+        <text x="276" y="246" fill="#cbd5e1" font-size="12">• agent-desktop v1.3.2-win</text>
+        <text x="276" y="266" fill="#cbd5e1" font-size="12">• --stdin batch &amp; preemption</text>
+        <text x="276" y="286" fill="#cbd5e1" font-size="12">• --background-post &amp; delta</text>
+        <text x="276" y="306" fill="#cbd5e1" font-size="12">• Smart screenshot + SoM</text>
+
+        <rect x="500" y="198" width="225" height="134" rx="12" fill="#121a30" stroke="#fbbf24" stroke-width="1.3" />
+        <text x="612" y="222" text-anchor="middle" fill="#fbbf24" font-size="14" font-weight="700">Native Ego HUD</text>
+        <text x="516" y="246" fill="#cbd5e1" font-size="12">• desktop-hud-v1 Win32/GDI+</text>
+        <text x="516" y="266" fill="#cbd5e1" font-size="12">• WDA_EXCLUDEFROMCAPTURE</text>
+        <text x="516" y="286" fill="#cbd5e1" font-size="12">• Capture-invisible ripples</text>
+        <text x="516" y="306" fill="#cbd5e1" font-size="12">• Human takeover alerts</text>
+
+        <rect x="740" y="198" width="220" height="134" rx="12" fill="#121a30" stroke="#34d399" stroke-width="1.3" />
+        <text x="850" y="222" text-anchor="middle" fill="#34d399" font-size="14" font-weight="700">Site Adapters (lib/sites)</text>
+        <text x="756" y="246" fill="#cbd5e1" font-size="12">• 10 built-in + user adapters</text>
+        <text x="756" y="266" fill="#cbd5e1" font-size="12">• Conformance + site doctor</text>
+        <text x="756" y="286" fill="#cbd5e1" font-size="12">• Public registry &amp; RSS batch</text>
+        <text x="756" y="306" fill="#cbd5e1" font-size="12">• 4-preset site scaffold</text>
+      </svg>
+    </div>
+
+    <h2>What's New in v0.11.0</h2>
+    <div class="grid">
+      <div class="card">
+        <span class="pill">CONFORMANCE</span>
+        <h3>Site Adapter Contract Harness &amp; <code>site doctor</code></h3>
+        <p>Audit every built-in and user adapter offline for schema validity, routing symmetry, read-only defaults, SSRF/credential safety, HTTP 429 rate-limit handling, and canonical envelope shape via CLI or MCP <code>site_doctor</code>.</p>
+      </div>
+      <div class="card">
+        <span class="pill">PUBLIC REGISTRY &amp; FEEDS</span>
+        <h3>Generic HTTP Registry &amp; Multi-Feed Helper</h3>
+        <p>Zero-dependency <code>lib/sites/publicRegistry.js</code> + built-in <code>registry</code> adapter (<code>query</code>, <code>crates</code>, <code>pypi</code>, <code>feeds</code>) with bounded pagination, memory TTL caching, SSRF origin checks, and deduplicated RSS/Atom/JSON Feed batching.</p>
+      </div>
+      <div class="card">
+        <span class="pill">SCAFFOLDING</span>
+        <h3>4-Preset <code>site scaffold</code></h3>
+        <p>Generate ready-to-test adapters in seconds with <code>default</code>, <code>public-registry</code>, <code>chrome-session</code>, and <code>api-in-page</code> templates — plus auto-generated conformance tests via <code>--with-test</code>.</p>
+      </div>
+      <div class="card">
+        <span class="pill">CO-PILOT DESKTOP</span>
+        <h3>Zero-Focus-Steal + Preemption + Ego HUD</h3>
+        <p>Combines <code>--no-activate</code> isolated browser windows, <code>[AI]</code> tab badges, Win32 <code>WDA_EXCLUDEFROMCAPTURE</code> HUD capsules, and <code>agent-desktop</code> human input preemption.</p>
+      </div>
+    </div>
+
+    <h2>Quick Start Commands</h2>
+    <div class="cmd-tabs" role="tablist">
+      <button class="tab-btn active" data-tab="sites">Site Adapters &amp; Doctor</button>
+      <button class="tab-btn" data-tab="browser">Zero-Focus Browser CDP</button>
+      <button class="tab-btn" data-tab="desktop">Windows Desktop UIA</button>
+      <button class="tab-btn" data-tab="mcp">MCP Server</button>
+    </div>
+    <pre id="cmd-view"></pre>
+
+    <h2>Built-in Site Adapters (10)</h2>
+    <table>
+      <thead>
+        <tr><th>Adapter</th><th>Commands</th><th>Strategy</th><th>Highlights</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>registry</code></td><td><code>query</code>, <code>crates</code>, <code>pypi</code>, <code>feeds</code></td><td><code>public</code></td><td>Generic paginated JSON registries, crates.io, PyPI, multi-feed RSS/Atom/JSON batching</td></tr>
+        <tr><td><code>feed</code></td><td><code>read</code>, <code>batch</code></td><td><code>public</code></td><td>Zero-dep RSS 2.0 / Atom 1.0 / JSON Feed 1.1 single &amp; batched reader</td></tr>
+        <tr><td><code>github</code></td><td><code>repo</code>, <code>health</code>, <code>issues</code>, <code>releases</code>, <code>search</code></td><td><code>public</code></td><td>Deterministic repo scorecard, deep search, optional env-only token</td></tr>
+        <tr><td><code>intel</code></td><td><code>digest</code>, <code>arxiv-recent</code>, <code>hn-brief</code></td><td><code>public</code></td><td>Cross-source tech briefing JSON + Markdown with partial-failure reporting</td></tr>
+        <tr><td><code>bilibili</code></td><td><code>video</code>, <code>user</code>, <code>comments</code>, <code>subtitle</code>, <code>hot</code></td><td><code>public</code></td><td>Public-first API with honest 412/login stop and signed-token scrubbing</td></tr>
+        <tr><td><code>docs</code></td><td><code>mdn</code>, <code>npm</code>, <code>arxiv</code></td><td><code>public</code></td><td>MDN Web Docs, npm Registry, and arXiv Atom search</td></tr>
+        <tr><td><code>hackernews</code></td><td><code>top</code>, <code>new</code>, <code>best</code>, <code>item</code>, <code>search</code></td><td><code>public</code></td><td>Firebase JSON API + Algolia HN Search</td></tr>
+        <tr><td><code>v2ex</code></td><td><code>hot</code>, <code>node</code>, <code>topic</code>, <code>user</code></td><td><code>public</code></td><td>V2EX public JSON API with topic reply aggregation</td></tr>
+        <tr><td><code>web</code></td><td><code>read</code>, <code>extract</code>, <code>search</code></td><td><code>public</code>/<code>cookie</code></td><td>CJK-friendly HTML-to-Markdown extractor + leased background SPA fallback</td></tr>
+        <tr><td><code>session-example</code></td><td><code>read</code>, <code>api-read</code></td><td><code>cookie</code></td><td>Reference skeleton reusing logged-in Chrome tabs with zero cookie export</td></tr>
+      </tbody>
+    </table>
+
+    <footer>
+      <span>MIT License · Built with Node.js &gt;= 22</span>
+      <span><a href="https://github.com/linxi27667/agent-pilot">github.com/linxi27667/agent-pilot</a> · Companion: <a href="https://github.com/linxi27667/agent-desktop">agent-desktop</a></span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var snippets = {
+        sites: [
+          '# Audit every built-in & user adapter offline (strict contract mode)',
+          'node cli/agent.cjs site doctor --strict',
+          '',
+          '# Query public registries or aggregate multiple RSS/Atom/JSON feeds',
+          'node cli/agent.cjs site run registry crates --query "tauri" --limit 5',
+          'node cli/agent.cjs site run registry pypi --package httpx',
+          'node cli/agent.cjs site run registry feeds --urls https://hnrss.org/frontpage,https://blog.rust-lang.org/feed.xml',
+          '',
+          '# Scaffold a new contract-tested public registry adapter',
+          'node cli/agent.cjs --write site scaffold my-catalog --template public-registry --domain catalog.example.org --with-test'
+        ].join('\n'),
+        browser: [
+          '# Inspect scenes and open an isolated background window without stealing focus',
+          'node cli/agent.cjs browser scenes',
+          'node cli/agent.cjs --scene chrome browser open https://example.com --new-window --background',
+          'node cli/agent.cjs --scene chrome browser snap --url example.com',
+          'node cli/agent.cjs --scene chrome --mode exclusive --no-activate browser shot --url example.com'
+        ].join('\n'),
+        desktop: [
+          '# Check readiness, inspect UIA tree, and capture window screenshots safely',
+          'node cli/agent.cjs doctor',
+          'node cli/agent.cjs desktop windows',
+          'node cli/agent.cjs desktop snapshot --app notepad.exe -i --compact',
+          'node cli/agent.cjs --write desktop shot --app notepad.exe --out .\\notepad.png'
+        ].join('\n'),
+        mcp: [
+          '# Start stdio MCP server (22 tools: 14 desktop_* + 8 site_*)',
+          'node cli/mcp.cjs --stdio',
+          '',
+          '# Or loopback-only Bearer-authenticated Streamable HTTP MCP',
+          'node cli/mcp.cjs --http --port 19235'
+        ].join('\n')
+      };
+
+      var view = document.getElementById('cmd-view');
+      var buttons = document.querySelectorAll('.tab-btn');
+      function select(key) {
+        view.textContent = snippets[key] || snippets.sites;
+        buttons.forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-tab') === key);
+        });
+      }
+      buttons.forEach(function (btn) {
+        btn.addEventListener('click', function () { select(btn.getAttribute('data-tab')); });
+      });
+      select('sites');
+    })();
+  </script>
+</body>
+</html>

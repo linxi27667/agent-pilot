@@ -33,19 +33,22 @@ node cli/agent.cjs --write --mode exclusive desktop chat-send --stdin
 node cli/agent.cjs --write desktop deliver --stdin
 node cli/agent.cjs --write --mode exclusive desktop batch --stdin
 node cli/agent.cjs site list
+node cli/agent.cjs site doctor --strict
+node cli/agent.cjs site run registry crates --query "serde" --limit 5
 node cli/agent.cjs site run bilibili video --target BV1xx411c7mD
 node cli/agent.cjs site run github health --target linxi27667/agent-pilot
 node cli/agent.cjs site run intel digest --query "browser agent" --categories cs.AI,cs.SE --limit 5
 node cli/agent.cjs site fetch https://example.com
+node cli/agent.cjs --write site scaffold my-catalog --domain catalog.example.org --template public-registry --with-test
 node cli/agent.cjs --write site scaffold my-portal --domain portal.example --strategy cookie --template api-in-page
 node cli/agent.cjs run --file .\my-reviewed-workflow.cjs
 ```
 
 ### Pluggable Site Adapters & Web Intelligence (`lib/sites`)
 
-Absorbs core patterns from [OpenCLI](https://github.com/jackwener/OpenCLI) (`Apache-2.0`) and [Agent-Reach](https://github.com/Panniantong/Agent-Reach) (`MIT`) with **zero added npm dependencies**: declarative adapters (`web`, `bilibili`, `github`, `intel`, `feed`, `hackernews`, `v2ex`, `docs`, `session-example`), enhanced Chinese tech-blog/Zhihu/WeChat Markdown extraction, unified JSON envelope & SSRF guards, honest anti-bot/login-wall stopping (`PLATFORM_BLOCKED` / `NEED_LOGIN`), reusable logged-in Chrome CDP session templates (`chrome-session` / `api-in-page`), and 7 site MCP tools (`site_list`, `site_run`, `site_fetch`, `site_bilibili_read`, `site_github_health`, `site_intel_digest`, `site_scaffold`).
+Absorbs core patterns from [OpenCLI](https://github.com/jackwener/OpenCLI) (`Apache-2.0`) and [Agent-Reach](https://github.com/Panniantong/Agent-Reach) (`MIT`) with **zero added npm dependencies**: 10 built-in declarative adapters (`web`, `registry`, `bilibili`, `github`, `intel`, `feed`, `hackernews`, `v2ex`, `docs`, `session-example`), conformance & security contract harness (`site doctor`), generic paginated public registry & multi-feed batch helper (`lib/sites/publicRegistry.js`), enhanced Chinese tech-blog/Zhihu/WeChat Markdown extraction, unified JSON envelope & SSRF guards, honest anti-bot/login-wall stopping (`PLATFORM_BLOCKED` / `NEED_LOGIN`), 4-preset `site scaffold` (`default`, `public-registry`, `chrome-session`, `api-in-page`), and 8 site MCP tools (`site_list`, `site_doctor`, `site_run`, `site_fetch`, `site_bilibili_read`, `site_github_health`, `site_intel_digest`, `site_scaffold`).
 
-See [docs/site-adapters.md](docs/site-adapters.md) for full CLI/MCP docs, OpenCLI migration steps, and upstream fork retention guidance, and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and license notices.
+See [docs/site-adapters.md](docs/site-adapters.md) for full CLI/MCP docs, [docs/index.html](docs/index.html) for the interactive zero-CDN architecture overview, and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and license notices.
 
 `node cli/agent.cjs` (`npm run agent -- <command>`) is the **single canonical CLI** for both browser and desktop tasks (with per-subcommand `--help` and natural-language `route "<task>"` recommendations). Legacy `cli/abb.cjs` and `cli/run.cjs` remain only for `GcWebAuto` shared-file compatibility and print a redirect notice when `cli/agent.cjs` is present; legacy PowerShell desktop helpers (`invokeNamedButton`, `focusNamedWindow`, `sendKeysToNamedWindow`, `captureNamedWindow`) throw `LEGACY_INTERFACE_DISABLED` by default outside isolated GUI tests. `npm test` runs without visible desktop fixtures; `npm run test:desktop` explicitly enables the isolated GUI checks and can take focus. `npm run smoke:workflow` checks the combined workflow against isolated fixtures without physical input. Report each result separately; fixture success does not establish correctness in an untested business application. For hosts that isolate shell commands on a hidden desktop, `node cli/mcp.cjs` (`npm run mcp`) also exposes an official MCP server (`--stdio` or loopback-only Bearer-authenticated Streamable `--http`).
 

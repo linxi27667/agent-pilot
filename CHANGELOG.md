@@ -1,5 +1,24 @@
 # 更新日志
 
+## 0.11.0 — 2027-01-01
+
+站点适配器契约体检、通用公开注册表/多源聚合助手与零 CDN 架构总览站版本。
+
+### 新增与增强
+- **站点适配器契约检验框架（`lib/sites/conformance.js`）与 `site doctor`**：
+  - 新增 `auditAdapterContract`、`runConformanceSuite`、`verifyAdapterRuntimeContract` 与 `doctorSites`，离线校验全部内置与用户适配器的 Schema 规范、URL 路由对称性（`canHandle`/`handleUrl`）、只读默认策略、源码凭据/内网字面量安全扫描、标准 JSON 信封、HTTP 429 限流（`RATE_LIMITED` + `disposition.retry='unsafe'`）以及 SSRF 环回拦截。
+  - CLI 新增 `node cli/agent.cjs site doctor [site] [--sites-dir DIR] [--strict]`，MCP Server 新增只读工具 `site_doctor`（共 22 个 MCP 工具）。
+- **通用公开注册表与多源 Feed 聚合助手（`lib/sites/publicRegistry.js` + `lib/sites/adapters/registry.js`）**：
+  - 零额外依赖实现 `fetchPublicRegistry`（点路径提取、受限多页翻页 `maxPages`、同源 SSRF 校验、内存 TTL 缓存、429 诚实透传）与 `fetchFeedsBatch`（RSS 2.0 / Atom 1.0 / JSON Feed 1.1 并发拉取、URL 去重、按时间倒序与部分失败透明上报）。
+  - 新增内置 `registry` 适配器（`query` / `crates` / `pypi` / `feeds`）并为 `feed` 适配器新增 `batch` 命令。
+- **脚手架升级（`site scaffold`）**：新增 `public-registry` 模板预设，且 `--with-test` 自动生成调用 `auditAdapterContract` 的契约单测。
+- **零 CDN GitHub Pages 总览页（`docs/index.html` + `docs/.nojekyll`）**：单文件内联 SVG 架构图与交互式命令卡，直观展示 CDP、Rust UIA、Ego HUD、站点适配器与 MCP 统一架构。
+- **版本与仓库卫生**：`package.json` 与 `lib/sites/http.js` UA 版本统一对齐至 `0.11.0`，`.gitignore` 补充 `.cursor/` 与 `tmp_*.sql`。
+
+## 0.10.1 — 2026-12-18
+
+Windows OCR 语言包兼容性、焦点重试加固、原生 Ego HUD 与可插拔站点适配层（Wave 1 + Wave 2）上线版本。
+
 ## 0.10.0 — 2026-12-16
 
 后台零打扰操作与标签页被控视觉标识版本。
