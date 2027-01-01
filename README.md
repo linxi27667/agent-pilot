@@ -12,7 +12,9 @@ The browser engine remains JavaScript/Node.js; the optional native desktop engin
 
 ```powershell
 node cli/agent.cjs --help
-node cli/agent.cjs doctor
+node cli/agent.cjs doctor --deep --json
+node cli/agent.cjs --trace-out run.jsonl route --url https://example.com
+node cli/agent.cjs trace-report run.jsonl --out report.html
 node cli/agent.cjs route --url https://example.com
 node cli/agent.cjs browser scenes
 node cli/agent.cjs --scene smoke browser snap --open-url https://example.com
@@ -43,6 +45,11 @@ node cli/agent.cjs --write site scaffold my-catalog --domain catalog.example.org
 node cli/agent.cjs --write site scaffold my-portal --domain portal.example --strategy cookie --template api-in-page
 node cli/agent.cjs run --file .\my-reviewed-workflow.cjs
 ```
+
+### Unified Stack Health Diagnostics & Execution Trace Inspector (`v0.12.0`)
+
+- **Unified `doctor --deep --json` (`lib/automation/doctor.js` & MCP `pilot_doctor`)**: One structured diagnostic call checks all four layers of the stack — Windows desktop bridge (`agent-desktop` version, accessibility state, Win32 interactive desktop isolation, OCR readiness, Ego HUD), live loopback CDP endpoints & dedicated browser sessions, offline site adapter conformance contracts, and stale lock/temp hygiene (with explicit `--write doctor --deep --prune-stale` cleanup of dead-PID locks only).
+- **Auto-Redacted JSONL Trace & Zero-CDN HTML Replay Inspector (`lib/trace.js`, `--trace-out`, `trace-report`, MCP `trace_report`)**: Pass `--trace-out <file.jsonl>` on any `cli/agent.cjs` command or `run --file` workflow to capture timestamps, target tab/window/site, latency, HTTP/CDP status, human preemption events (`user_preempted`), and deeply redacted args (automatically scrubbing cookies, Bearer/Basic auth headers, URL credentials, query tokens, API keys, and passwords). Compile any trace JSONL into a standalone zero-CDN interactive waterfall timeline HTML via `node cli/agent.cjs trace-report <trace.jsonl> --out report.html`.
 
 ### Pluggable Site Adapters & Web Intelligence (`lib/sites`)
 

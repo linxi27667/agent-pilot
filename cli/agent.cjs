@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createAutomation, routeTask, doctor, runWorkflow, exclusiveLock, loadLocalConfig } = require('../lib/automation');
 const { fail, normalizeOptions, serializeError } = require('../lib/automation/errors');
+const traceMod = require('../lib/trace');
 const appRegistry = require('../lib/desktop/appRegistry');
 const winHelper = require('../lib/desktop/winHelper');
 const sceneMod = require('../lib/cdp/scene');
@@ -107,6 +108,28 @@ Options: --app <alias|exe>, [--window-id w-...], [--title-includes substr], [--l
   route: `route: choose optimal automation channel
   Structured: node cli/agent.cjs route --url https://... | --app notepad.exe | --file data.csv
   Quick hint: node cli/agent.cjs route "对微信窗口截图并发消息"`,
+  doctor: `doctor: unified stack health & session diagnostic engine (desktop + CDP + site adapters + lock/temp hygiene)
+
+Options:
+  --deep               Probe live CDP endpoints, discover dedicated browser sessions, and include per-adapter conformance details
+  --json               Emit structured JSON report (default CLI output format)
+  --strict             Treat site adapter contract warnings as failures
+  --sites-dir <DIR>    Override user site adapter directory during contract check
+  --prune-stale        Remove dead-PID/expired stale locks & leftover temp files (requires --write)
+
+Examples:
+  node cli/agent.cjs doctor --deep --json
+  node cli/agent.cjs --scene chrome doctor --deep --strict
+  node cli/agent.cjs --write doctor --deep --prune-stale`,
+  'trace-report': `trace-report: compile structured JSONL action trace into a zero-CDN interactive HTML timeline inspector
+
+Usage:
+  node cli/agent.cjs trace-report <trace.jsonl> [--out report.html] [--title "..."] [--summary-only]
+
+Recording a trace on any command:
+  node cli/agent.cjs --trace-out run.jsonl doctor --deep --json
+  node cli/agent.cjs --trace-out run.jsonl site run github health --target linxi27667/agent-pilot
+  node cli/agent.cjs trace-report run.jsonl --out report.html`,
   site: `Site adapter & web intelligence subcommands (node cli/agent.cjs [global options] site <subcommand> ...):
 
   list      List built-in and user site adapters (--site NAME, --sites-dir DIR, --compact)
@@ -142,7 +165,8 @@ function getSubcommandHelp(key) {
 const HELP = `Agent Browser Bridge unified canonical entry (trusted local code, not a sandbox)
 
 Single canonical CLI — do NOT call legacy PowerShell helpers or spawn per-step desktop processes:
-  node cli/agent.cjs doctor [--scene smoke]
+  node cli/agent.cjs doctor [--deep] [--json] [--strict] [--prune-stale] [--scene smoke]
+  node cli/agent.cjs trace-report <trace.jsonl> [--out report.html] [--title "..."] [--summary-only]
   node cli/agent.cjs route --url https://example.com | --app notepad.exe | --file data.csv
   node cli/agent.cjs browser scenes
   node cli/agent.cjs --scene chrome browser tabs
@@ -196,7 +220,7 @@ Browser options: --url <substr>, --open-url <https://...>, --target <id>, --guar
                  --enter, --stdin, --env <VAR>, --out <path>
 Task options: --write, --mode cooperative|exclusive, --no-activate (never steal focus),
               --no-tab-indicator (disable [AI] tab strip badge), --timeout-ms N,
-              --scene NAME, --port PORT,
+              --scene NAME, --port PORT, --trace-out FILE.jsonl (record redacted JSONL execution trace),
               --binary ABSOLUTE_PATH, --expected-version VERSION, --config PATH,
               --target-window WINDOW_ID (coordinate input target preflight)
 Default: read-only, cooperative. Physical input, window restore/focus, screenshots,
@@ -216,6 +240,7 @@ const GLOBAL_VALUE_FLAGS = {
   '--target-window': 'windowId',
   '--scene': 'scene',
   '--port': 'port',
+  '--trace-out': 'traceOut',
 };
 
 function parse(argv) {
@@ -1292,95 +1317,172 @@ async function main(argv, signal) {
     process.stdout.write(HELP);
     return;
   }
-  let data;
-  if (command === 'doctor') {
-    if (isHelpArgList(args)) { process.stdout.write('doctor [--scene smoke]  Check desktop, OCR, and browser readiness.\n'); return; }
-    if (args.length) throw fail('INVALID_ARGS', 'doctor takes no positional arguments');
-    data = await doctor(options);
-  } else if (command === 'route') {
-    if (isHelpArgList(args)) { process.stdout.write(getSubcommandHelp('route')); return; }
-    const flagTokens = args.filter(a => a.startsWith('--'));
-    if (flagTokens.length === 0 && args.length > 0) {
-      const queryText = args.join(' ').trim();
-      const urlMatch = queryText.match(/https?:\/\/\S+/i);
-      const low = queryText.toLowerCase();
-      const inferredApp = /企业微信|企微|wecom|wxwork/.test(low) ? 'wecom'
-        : (/微信|wechat|weixin/.test(low) ? 'wechat'
-          : (/qq\b|腾讯qq/i.test(low) ? 'qq'
-            : (/记事本|notepad/.test(low) ? 'notepad' : null)));
-      if (urlMatch) {
-        data = {
-          ...routeTask({ url: urlMatch[0] }),
-          query: queryText,
-          recommendedCommand: `node cli/agent.cjs --scene smoke browser snap --open-url ${urlMatch[0]}`,
-        };
-      } else if (inferredApp) {
-        const isVisual = /微信|企微|wechat|wecom|qq|截图|发送|聊天|点击|ocr/.test(low);
-        data = {
-          ...routeTask({ app: inferredApp, visual: isVisual }),
-          app: inferredApp,
-          query: queryText,
-          recommendedCommand: /发|消息|聊天|图|表情/.test(low)
-            ? 'node cli/agent.cjs --write --mode exclusive desktop chat-send --stdin'
-            : (/截/.test(low)
-              ? `node cli/agent.cjs --write desktop shot --app ${inferredApp} --out .\\${inferredApp}.png`
-              : `node cli/agent.cjs --write --mode exclusive desktop open-app --app ${inferredApp}`),
-        };
-      } else {
-        data = {
-          ...routeTask({ visual: /截图|屏幕|窗口|desktop|点击/.test(low) }),
-          query: queryText,
-          usage: 'Pass --url <https://...>, --app <name>, --file <path>, --api, or --visual',
-        };
+  const traceRecorder = options.traceOut
+    ? traceMod.createTraceRecorder({
+      filePath: options.traceOut,
+      defaultMeta: { policy: { mode: options.mode, readOnly: options.readOnly, noActivate: options.noActivate } },
+    })
+    : null;
+  const subLabel = args[0] && !String(args[0]).startsWith('-') ? `${command} ${args[0]}` : command;
+
+  const runCommand = async () => {
+    let data;
+    if (command === 'doctor') {
+      if (isHelpArgList(args)) { process.stdout.write(getSubcommandHelp('doctor')); return { helpText: true }; }
+      const boolFlags = new Set(['--deep', '--json', '--strict', '--prune-stale']);
+      const valueArgs = [];
+      for (let i = 0; i < args.length; i++) {
+        if (boolFlags.has(args[i])) continue;
+        valueArgs.push(args[i]);
       }
+      const kv = pairs(valueArgs, ['--sites-dir', '--lock-dir', '--artifacts-dir']);
+      const pruneStale = args.includes('--prune-stale');
+      if (pruneStale && options.readOnly) {
+        throw fail('READ_ONLY_BLOCKED', 'doctor --prune-stale removes stale locks/temp files and requires --write');
+      }
+      data = await doctor({
+        ...options,
+        deep: args.includes('--deep'),
+        strict: args.includes('--strict'),
+        pruneStale,
+        ...(kv['--sites-dir'] ? { sitesDir: kv['--sites-dir'] } : {}),
+        ...(kv['--lock-dir'] ? { lockDir: kv['--lock-dir'] } : {}),
+        ...(kv['--artifacts-dir'] ? { artifactsDir: kv['--artifacts-dir'] } : {}),
+      });
+    } else if (command === 'trace-report') {
+      if (isHelpArgList(args) || !args.length) {
+        if (!args.length) throw fail('INVALID_ARGS', 'trace-report requires <trace.jsonl> [--out report.html]');
+        process.stdout.write(getSubcommandHelp('trace-report'));
+        return { helpText: true };
+      }
+      const pos = [];
+      const optTokens = [];
+      const boolFlags = new Set(['--summary-only']);
+      for (let i = 0; i < args.length; i++) {
+        if (boolFlags.has(args[i])) continue;
+        if (args[i].startsWith('--')) {
+          optTokens.push(args[i]);
+          if (i + 1 < args.length) optTokens.push(args[++i]);
+        } else {
+          pos.push(args[i]);
+        }
+      }
+      const kv = pairs(optTokens, ['--out', '--output', '--title', '--trace']);
+      const tracePath = pos[0] || kv['--trace'];
+      if (!tracePath || pos.length > 1) {
+        throw fail('INVALID_ARGS', 'trace-report requires exactly one <trace.jsonl> input path');
+      }
+      const summaryOnly = args.includes('--summary-only');
+      data = traceMod.generateTraceReport({
+        tracePath,
+        outPath: kv['--out'] || kv['--output'],
+        title: kv['--title'],
+        writeFile: !summaryOnly,
+      });
+    } else if (command === 'route') {
+      if (isHelpArgList(args)) { process.stdout.write(getSubcommandHelp('route')); return { helpText: true }; }
+      const flagTokens = args.filter(a => a.startsWith('--'));
+      if (flagTokens.length === 0 && args.length > 0) {
+        const queryText = args.join(' ').trim();
+        const urlMatch = queryText.match(/https?:\/\/\S+/i);
+        const low = queryText.toLowerCase();
+        const inferredApp = /企业微信|企微|wecom|wxwork/.test(low) ? 'wecom'
+          : (/微信|wechat|weixin/.test(low) ? 'wechat'
+            : (/qq\b|腾讯qq/i.test(low) ? 'qq'
+              : (/记事本|notepad/.test(low) ? 'notepad' : null)));
+        if (urlMatch) {
+          data = {
+            ...routeTask({ url: urlMatch[0] }),
+            query: queryText,
+            recommendedCommand: `node cli/agent.cjs --scene smoke browser snap --open-url ${urlMatch[0]}`,
+          };
+        } else if (inferredApp) {
+          const isVisual = /微信|企微|wechat|wecom|qq|截图|发送|聊天|点击|ocr/.test(low);
+          data = {
+            ...routeTask({ app: inferredApp, visual: isVisual }),
+            app: inferredApp,
+            query: queryText,
+            recommendedCommand: /发|消息|聊天|图|表情/.test(low)
+              ? 'node cli/agent.cjs --write --mode exclusive desktop chat-send --stdin'
+              : (/截/.test(low)
+                ? `node cli/agent.cjs --write desktop shot --app ${inferredApp} --out .\\${inferredApp}.png`
+                : `node cli/agent.cjs --write --mode exclusive desktop open-app --app ${inferredApp}`),
+          };
+        } else {
+          data = {
+            ...routeTask({ visual: /截图|屏幕|窗口|desktop|点击/.test(low) }),
+            query: queryText,
+            usage: 'Pass --url <https://...>, --app <name>, --file <path>, --api, or --visual',
+          };
+        }
+      } else {
+        const values = pairs(args.filter(a => !['--api', '--visual'].includes(a)), ['--url', '--app', '--file']);
+        data = routeTask({ url: values['--url'], app: values['--app'], file: values['--file'], api: args.includes('--api'), visual: args.includes('--visual') });
+      }
+    } else if (command === 'desktop') {
+      data = await executeDesktopCommand(options, args);
+      if (data && typeof data === 'object' && typeof data.helpText === 'string') {
+        process.stdout.write(data.helpText);
+        return { helpText: true };
+      }
+    } else if (command === 'browser') {
+      data = await executeBrowserCommand(options, args, sceneSpec);
+      if (data && typeof data === 'object' && typeof data.helpText === 'string') {
+        process.stdout.write(data.helpText);
+        return { helpText: true };
+      }
+    } else if (command === 'site') {
+      data = await executeSiteCommand(options, args);
+      if (data && typeof data === 'object' && typeof data.helpText === 'string') {
+        process.stdout.write(data.helpText);
+        return { helpText: true };
+      }
+    } else if (command === 'run') {
+      if (isHelpArgList(args)) { process.stdout.write('node cli/agent.cjs [--write] [--mode exclusive] run --file <workflow.cjs>\n'); return { helpText: true }; }
+      const values = pairs(args, ['--file']);
+      if (!values['--file']) throw fail('INVALID_ARGS', 'run requires --file');
+      const filename = path.resolve(values['--file']);
+      let stat;
+      try {
+        stat = fs.statSync(filename);
+      } catch {
+        throw fail('INVALID_ARGS', `Workflow file not found: ${path.basename(filename)}`);
+      }
+      if (!stat.isFile()) throw fail('INVALID_ARGS', 'Workflow path must be a file');
+      let workflowFn;
+      try {
+        workflowFn = require(filename);
+      } catch (err) {
+        const code = typeof err?.code === 'string' && err.code ? err.code : 'WORKFLOW_LOAD_ERROR';
+        const firstLine = String(err?.message || 'Unable to load workflow').split(/\r?\n/)[0].slice(0, 240);
+        throw fail(code, `Failed to load workflow (${path.basename(filename)}): ${firstLine}`);
+      }
+      data = await runWorkflow(workflowFn, { ...options, ...(traceRecorder ? { traceRecorder } : {}) });
+      if (data.status === 'unverified') process.exitCode = 2;
     } else {
-      const values = pairs(args.filter(a => !['--api', '--visual'].includes(a)), ['--url', '--app', '--file']);
-      data = routeTask({ url: values['--url'], app: values['--app'], file: values['--file'], api: args.includes('--api'), visual: args.includes('--visual') });
+      throw fail('INVALID_ARGS', 'Unknown command; run help for supported commands');
     }
-  } else if (command === 'desktop') {
-    data = await executeDesktopCommand(options, args);
-    if (data && typeof data === 'object' && typeof data.helpText === 'string') {
-      process.stdout.write(data.helpText);
-      return;
-    }
-  } else if (command === 'browser') {
-    data = await executeBrowserCommand(options, args, sceneSpec);
-    if (data && typeof data === 'object' && typeof data.helpText === 'string') {
-      process.stdout.write(data.helpText);
-      return;
-    }
-  } else if (command === 'site') {
-    data = await executeSiteCommand(options, args);
-    if (data && typeof data === 'object' && typeof data.helpText === 'string') {
-      process.stdout.write(data.helpText);
-      return;
-    }
-  } else if (command === 'run') {
-    if (isHelpArgList(args)) { process.stdout.write('node cli/agent.cjs [--write] [--mode exclusive] run --file <workflow.cjs>\n'); return; }
-    const values = pairs(args, ['--file']);
-    if (!values['--file']) throw fail('INVALID_ARGS', 'run requires --file');
-    const filename = path.resolve(values['--file']);
-    let stat;
-    try {
-      stat = fs.statSync(filename);
-    } catch {
-      throw fail('INVALID_ARGS', `Workflow file not found: ${path.basename(filename)}`);
-    }
-    if (!stat.isFile()) throw fail('INVALID_ARGS', 'Workflow path must be a file');
-    let workflowFn;
-    try {
-      workflowFn = require(filename);
-    } catch (err) {
-      const code = typeof err?.code === 'string' && err.code ? err.code : 'WORKFLOW_LOAD_ERROR';
-      const firstLine = String(err?.message || 'Unable to load workflow').split(/\r?\n/)[0].slice(0, 240);
-      throw fail(code, `Failed to load workflow (${path.basename(filename)}): ${firstLine}`);
-    }
-    data = await runWorkflow(workflowFn, options);
-    if (data.status === 'unverified') process.exitCode = 2;
-  } else {
-    throw fail('INVALID_ARGS', 'Unknown command; run help for supported commands');
+    return { data };
+  };
+
+  const outcome = traceRecorder
+    ? await traceRecorder.wrap({
+      command: subLabel,
+      args: parsed.rest,
+      policy: { mode: options.mode, readOnly: options.readOnly, noActivate: options.noActivate },
+    }, async () => {
+      const res = await runCommand();
+      return res.helpText ? res : res.data;
+    })
+    : await runCommand();
+
+  if (traceRecorder) {
+    if (outcome && typeof outcome === 'object' && outcome.helpText === true) return;
+    process.stdout.write(JSON.stringify({ ok: true, command, data: outcome }) + '\n');
+    return;
   }
-  process.stdout.write(JSON.stringify({ ok: true, command, data }) + '\n');
+  if (outcome.helpText === true) return;
+  process.stdout.write(JSON.stringify({ ok: true, command, data: outcome.data }) + '\n');
 }
 
 if (require.main === module) {

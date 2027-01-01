@@ -1,5 +1,19 @@
 # 更新日志
 
+## 0.12.0 — 2027-01-01
+
+全栈统一诊断引擎与结构化执行轨迹/零 CDN HTML 回放检查器版本。
+
+### 新增与增强
+- **全栈统一健康与会话诊断引擎（`lib/automation/doctor.js` + `doctor --deep --json` + MCP `pilot_doctor`）**：
+  - 单次结构化 JSON 调用同时体检四大核心层面：① 桌面桥接状态（`agent-desktop` 版本、可访问性权限、Win32 桌面隔离检测、WinRT OCR 与 Ego HUD）；② 浏览器 CDP 环回端点存活探测与专用场景实例/标签页计数；③ 站点适配器离线契约与安全合规检查（`site doctor` 集成）；④ 锁目录与临时文件卫生（区分存活租约与死 PID/过期残留锁，默认严格只读，显式 `--write doctor --deep --prune-stale` 才安全清理死锁与旧临时文件）。
+  - 统一输出 `ok`、`status`（`healthy | degraded | unhealthy`）、结构化 `checks[]` 与可执行 `recommendations[]`。
+- **结构化执行轨迹录制与零 CDN HTML 回放检查器（`lib/trace.js` + `--trace-out` + `trace-report` + MCP `trace_report`）**：
+  - 全局 CLI 参数 `--trace-out <file.jsonl>` 支持任意 `cli/agent.cjs` 命令与 `run --file` 多步工作流，自动落盘 Schema 化 JSONL（`agent-pilot.trace/v1`），完整采集时间戳、目标标签页/窗口/站点、耗时、HTTP/CDP 状态、人工抢占事件（`user_preempted`）与错误重试处置（`disposition`）。
+  - 内置深度脱敏引擎（`redactValue` / `redactString` / `redactArgv`），落盘及渲染前自动遮蔽 Cookie、Bearer/Basic 鉴权头、密码、URL 凭据、查询串敏感参数、GitHub/API Token 与敏感输入参数。
+  - 新增 `node cli/agent.cjs trace-report <trace.jsonl> --out report.html` 与只读优先 MCP 工具 `trace_report`（MCP 总工具数增至 24 个），输出 100% 零 CDN、防 XSS 转义的交互式瀑布时间轴与单步 JSON 检视器。
+- **文档与测试**：同步升级 `docs/index.html`、`README.md` 与 `tests/trace-and-doctor.test.cjs` 覆盖脱敏、抢占、深度体检、清理门禁与零 CDN HTML 渲染。
+
 ## 0.11.0 — 2027-01-01
 
 站点适配器契约体检、通用公开注册表/多源聚合助手与零 CDN 架构总览站版本。

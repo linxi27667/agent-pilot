@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>agent-pilot v0.11.0 — AI-Native Browser CDP &amp; Windows Desktop Co-Pilot</title>
+  <title>agent-pilot v0.12.0 — AI-Native Browser CDP &amp; Windows Desktop Co-Pilot</title>
   <style>
     :root {
       --bg: #0b1020;
@@ -167,9 +167,9 @@
   <div class="wrap">
     <section class="hero">
       <div class="badges">
-        <span class="badge">v0.11.0</span>
+        <span class="badge">v0.12.0</span>
         <span class="badge ok">Node.js &gt;= 22 · Zero Extra Runtime Deps</span>
-        <span class="badge violet">22 MCP Tools (stdio + Streamable HTTP)</span>
+        <span class="badge violet">24 MCP Tools (stdio + Streamable HTTP)</span>
         <span class="badge warn">Read-Only &amp; Cooperative by Default</span>
       </div>
       <h1>agent-pilot</h1>
@@ -181,7 +181,7 @@
       </p>
       <div class="cta-row">
         <a class="btn primary" href="https://github.com/linxi27667/agent-pilot">GitHub Repository</a>
-        <a class="btn" href="https://github.com/linxi27667/agent-pilot/releases/tag/v0.11.0">Release v0.11.0</a>
+        <a class="btn" href="https://github.com/linxi27667/agent-pilot/releases/tag/v0.12.0">Release v0.12.0</a>
         <a class="btn" href="https://github.com/linxi27667/agent-pilot/blob/main/docs/site-adapters.md">Site Adapters Guide</a>
         <a class="btn" href="https://github.com/linxi27667/agent-pilot/blob/main/docs/automation.md">Automation Manual</a>
       </div>
@@ -198,7 +198,7 @@
         </defs>
         <rect x="20" y="16" width="940" height="58" rx="12" fill="#182341" stroke="#38bdf8" stroke-width="1.5" />
         <text x="490" y="42" text-anchor="middle" fill="#e6edf8" font-size="15" font-weight="700">AI Agents &amp; Local Workflows (Codex · Cursor · Antigravity · Claude Code)</text>
-        <text x="490" y="61" text-anchor="middle" fill="#9eb0d1" font-size="12">Canonical CLI: node cli/agent.cjs   |   MCP Server: node cli/mcp.cjs (--stdio / loopback --http, 22 tools)</text>
+        <text x="490" y="61" text-anchor="middle" fill="#9eb0d1" font-size="12">Canonical CLI: node cli/agent.cjs (--trace-out / doctor --deep / trace-report)   |   MCP Server: node cli/mcp.cjs (24 tools)</text>
 
         <line x1="250" y1="74" x2="250" y2="108" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)" />
         <line x1="490" y1="74" x2="490" y2="108" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)" />
@@ -206,7 +206,7 @@
 
         <rect x="20" y="112" width="940" height="46" rx="10" fill="#10192f" stroke="#34d399" stroke-width="1.2" />
         <text x="490" y="139" text-anchor="middle" fill="#34d399" font-size="13" font-weight="600">
-          Policy &amp; Safety Layer: Read-Only Default · Cooperative/Exclusive Locks · SSRF Guards · Credential Scrubbing · Honest Anti-Bot Stop
+          Policy, Health &amp; Telemetry: Read-Only Default · Locks &amp; Hygiene · Auto-Redacted JSONL Trace · SSRF Guards · Honest Anti-Bot Stop
         </text>
 
         <line x1="140" y1="158" x2="140" y2="194" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)" />
@@ -244,22 +244,22 @@
       </svg>
     </div>
 
-    <h2>What's New in v0.11.0</h2>
+    <h2>What's New in v0.12.0</h2>
     <div class="grid">
       <div class="card">
-        <span class="pill">CONFORMANCE</span>
-        <h3>Site Adapter Contract Harness &amp; <code>site doctor</code></h3>
-        <p>Audit every built-in and user adapter offline for schema validity, routing symmetry, read-only defaults, SSRF/credential safety, HTTP 429 rate-limit handling, and canonical envelope shape via CLI or MCP <code>site_doctor</code>.</p>
+        <span class="pill">UNIFIED DIAGNOSTICS</span>
+        <h3>Stack Health Engine (<code>doctor --deep --json</code>)</h3>
+        <p>Inspect desktop bridge health (<code>agent-desktop</code>, OCR, HUD, Win32 session isolation), live loopback CDP endpoints, offline site adapter conformance, and stale lock/temp hygiene in a single CLI or MCP <code>pilot_doctor</code> call.</p>
       </div>
       <div class="card">
-        <span class="pill">PUBLIC REGISTRY &amp; FEEDS</span>
-        <h3>Generic HTTP Registry &amp; Multi-Feed Helper</h3>
-        <p>Zero-dependency <code>lib/sites/publicRegistry.js</code> + built-in <code>registry</code> adapter (<code>query</code>, <code>crates</code>, <code>pypi</code>, <code>feeds</code>) with bounded pagination, memory TTL caching, SSRF origin checks, and deduplicated RSS/Atom/JSON Feed batching.</p>
+        <span class="pill">TRACE &amp; REPLAY</span>
+        <h3>Auto-Redacted JSONL Trace &amp; Zero-CDN HTML Inspector</h3>
+        <p>Pass <code>--trace-out run.jsonl</code> to any CLI command or workflow to capture latency, target tab/window, HTTP/CDP status, and <code>user_preempted</code> events with automatic cookie/token/password redaction — then compile an interactive timeline via <code>trace-report</code> or MCP <code>trace_report</code>.</p>
       </div>
       <div class="card">
-        <span class="pill">SCAFFOLDING</span>
-        <h3>4-Preset <code>site scaffold</code></h3>
-        <p>Generate ready-to-test adapters in seconds with <code>default</code>, <code>public-registry</code>, <code>chrome-session</code>, and <code>api-in-page</code> templates — plus auto-generated conformance tests via <code>--with-test</code>.</p>
+        <span class="pill">CONFORMANCE &amp; REGISTRIES</span>
+        <h3>Site Adapter Contract Harness &amp; <code>registry</code></h3>
+        <p>Audit every built-in and user adapter offline for schema validity, routing symmetry, read-only defaults, SSRF/credential safety, and HTTP 429 rate-limit handling via <code>site doctor</code> and 4-preset <code>site scaffold</code>.</p>
       </div>
       <div class="card">
         <span class="pill">CO-PILOT DESKTOP</span>
@@ -270,7 +270,8 @@
 
     <h2>Quick Start Commands</h2>
     <div class="cmd-tabs" role="tablist">
-      <button class="tab-btn active" data-tab="sites">Site Adapters &amp; Doctor</button>
+      <button class="tab-btn active" data-tab="doctor">Stack Doctor &amp; Trace</button>
+      <button class="tab-btn" data-tab="sites">Site Adapters</button>
       <button class="tab-btn" data-tab="browser">Zero-Focus Browser CDP</button>
       <button class="tab-btn" data-tab="desktop">Windows Desktop UIA</button>
       <button class="tab-btn" data-tab="mcp">MCP Server</button>
@@ -305,6 +306,16 @@
   <script>
     (function () {
       var snippets = {
+        doctor: [
+          '# Unified stack health: desktop bridge + live CDP + site contracts + stale lock/temp hygiene',
+          'node cli/agent.cjs doctor --deep --json',
+          'node cli/agent.cjs --write doctor --deep --prune-stale',
+          '',
+          '# Record auto-redacted JSONL trace on any command & compile zero-CDN HTML timeline',
+          'node cli/agent.cjs --trace-out run.jsonl doctor --deep --json',
+          'node cli/agent.cjs --trace-out run.jsonl site run github health --target linxi27667/agent-pilot',
+          'node cli/agent.cjs trace-report run.jsonl --out report.html'
+        ].join('\n'),
         sites: [
           '# Audit every built-in & user adapter offline (strict contract mode)',
           'node cli/agent.cjs site doctor --strict',
@@ -332,7 +343,7 @@
           'node cli/agent.cjs --write desktop shot --app notepad.exe --out .\\notepad.png'
         ].join('\n'),
         mcp: [
-          '# Start stdio MCP server (22 tools: 14 desktop_* + 8 site_*)',
+          '# Start stdio MCP server (24 tools: 14 desktop_* + 8 site_* + pilot_doctor + trace_report)',
           'node cli/mcp.cjs --stdio',
           '',
           '# Or loopback-only Bearer-authenticated Streamable HTTP MCP',
@@ -343,7 +354,7 @@
       var view = document.getElementById('cmd-view');
       var buttons = document.querySelectorAll('.tab-btn');
       function select(key) {
-        view.textContent = snippets[key] || snippets.sites;
+        view.textContent = snippets[key] || snippets.doctor;
         buttons.forEach(function (b) {
           b.classList.toggle('active', b.getAttribute('data-tab') === key);
         });
@@ -351,7 +362,7 @@
       buttons.forEach(function (btn) {
         btn.addEventListener('click', function () { select(btn.getAttribute('data-tab')); });
       });
-      select('sites');
+      select('doctor');
     })();
   </script>
 </body>
